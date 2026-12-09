@@ -112,7 +112,7 @@ func workspaceRootFrom(params map[string]interface{}) string {
 // referencesInUnit collects references from every file of the translation unit
 // the document belongs to. A symbol declared in an imported file is used across
 // the whole unit, so searching the open buffer alone finds only some of them.
-func referencesInUnit(scope *Scope, symbolName, uri, text string) []map[string]interface{} {
+func referencesInUnit(scope *Scope, symbolName, uri, text string) []Location {
 	sources := workspace.UnitSources(workspace.PrimaryRootFor(uri))
 	if len(sources) == 0 {
 		return scope.FindAllReferences(symbolName, text, uri)
@@ -125,7 +125,7 @@ func referencesInUnit(scope *Scope, symbolName, uri, text string) []map[string]i
 	}
 	sort.Strings(members)
 
-	references := []map[string]interface{}{}
+	references := []Location{}
 	for _, member := range members {
 		references = append(references, scope.FindAllReferences(symbolName, sources[member], member)...)
 	}

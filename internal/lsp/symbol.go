@@ -193,8 +193,8 @@ type Reference struct {
 }
 
 // FindAllReferences finds all references to a symbol in the document
-func (s *Scope) FindAllReferences(symbolName, documentText, uri string) []map[string]interface{} {
-	references := []map[string]interface{}{}
+func (s *Scope) FindAllReferences(symbolName, documentText, uri string) []Location {
+	references := []Location{}
 
 	// Normalize the symbol name
 	normalizedName := normalizeLabel(symbolName)
@@ -212,8 +212,8 @@ func (s *Scope) FindAllReferences(symbolName, documentText, uri string) []map[st
 }
 
 // findReferencesInLine finds all references to a symbol in a single line
-func findReferencesInLine(line string, lineNum int, symbolName, uri string) []map[string]interface{} {
-	references := []map[string]interface{}{}
+func findReferencesInLine(line string, lineNum int, symbolName, uri string) []Location {
+	references := []Location{}
 
 	// Convert line to lowercase for case-insensitive search, but preserve original positions
 	lowerLine := strings.ToLower(line)
@@ -240,20 +240,13 @@ func findReferencesInLine(line string, lineNum int, symbolName, uri string) []ma
 
 		// Check if this is a complete word (not part of another identifier)
 		if isCompleteWord(line, actualIndex, len(symbolName)) {
-			reference := map[string]interface{}{
-				"uri": uri,
-				"range": map[string]interface{}{
-					"start": map[string]interface{}{
-						"line":      lineNum,
-						"character": actualIndex,
-					},
-					"end": map[string]interface{}{
-						"line":      lineNum,
-						"character": actualIndex + len(symbolName),
-					},
+			references = append(references, Location{
+				URI: uri,
+				Range: Range{
+					Start: Position{Line: lineNum, Character: actualIndex},
+					End:   Position{Line: lineNum, Character: actualIndex + len(symbolName)},
 				},
-			}
-			references = append(references, reference)
+			})
 		}
 
 		searchIndex = actualIndex + 1

@@ -765,23 +765,15 @@ func Start() {
 
 // publishDiagnostics sends a list of diagnostics to the client.
 func publishDiagnostics(writer *bufio.Writer, uri string, diagnostics []Diagnostic) {
-	lspDiagnostics := make([]map[string]interface{}, len(diagnostics))
+	lspDiagnostics := make([]LSPDiagnostic, len(diagnostics))
 	for i, d := range diagnostics {
-		lspDiagnostics[i] = map[string]interface{}{
-			"range":    d.Range,
-			"severity": d.Severity,
-			"message":  d.Message,
-			"source":   d.Source,
-		}
+		lspDiagnostics[i] = LSPDiagnostic{Range: d.Range, Severity: d.Severity, Message: d.Message, Source: d.Source}
 	}
 
-	note := map[string]interface{}{
-		"jsonrpc": "2.0",
-		"method":  "textDocument/publishDiagnostics",
-		"params": map[string]interface{}{
-			"uri":         uri,
-			"diagnostics": lspDiagnostics,
-		},
+	note := notificationMessage{
+		JSONRPC: "2.0",
+		Method:  "textDocument/publishDiagnostics",
+		Params:  PublishDiagnosticsParams{URI: uri, Diagnostics: lspDiagnostics},
 	}
 
 	response, _ := json.Marshal(note)
@@ -1274,6 +1266,8 @@ func definitionURI(symbol *Symbol, fallback string) string {
 	return fallback
 }
 
+// handleGotoDefinition returns a Location, a []Location (every instance of a
+// multi label, asked on its definition) or nil.
 func handleGotoDefinition(uri string, lineNum int, charNum int) interface{} {
 	documentStore.RLock()
 	text, docFound := documentStore.documents[uri]
@@ -1332,14 +1326,14 @@ func handleGotoDefinition(uri string, lineNum int, charNum int) interface{} {
 			return sorted[i].Position.Line < sorted[j].Position.Line
 		})
 
-		locationOf := func(sym *Symbol) map[string]interface{} {
+		locationOf := func(sym *Symbol) Location {
 			// The token in the source is "!" + name + the terminator.
 			length := len(labelName) + 2
-			return map[string]interface{}{
-				"uri": definitionURI(sym, uri),
-				"range": map[string]interface{}{
-					"start": map[string]interface{}{"line": sym.Position.Line, "character": sym.Position.Character},
-					"end":   map[string]interface{}{"line": sym.Position.Line, "character": sym.Position.Character + length},
+			return Location{
+				URI: definitionURI(sym, uri),
+				Range: Range{
+					Start: sym.Position,
+					End:   Position{Line: sym.Position.Line, Character: sym.Position.Character + length},
 				},
 			}
 		}
@@ -1371,7 +1365,7 @@ func handleGotoDefinition(uri string, lineNum int, charNum int) interface{} {
 
 		case strings.HasSuffix(body, ":"):
 			// On a definition, offer every instance.
-			locations := []map[string]interface{}{}
+			locations := []Location{}
 			for _, inst := range sorted {
 				locations = append(locations, locationOf(inst))
 			}
@@ -1384,13 +1378,13 @@ func handleGotoDefinition(uri string, lineNum int, charNum int) interface{} {
 	word := getWordAtPosition(lineContent, charNum)
 	scopeAtCursor := symbolTree.findInnermostScope(lineNum)
 	if symbol, found := scopeAtCursor.FindSymbol(normalizeLabel(word)); found {
-		return map[string]interface{}{
+		return Location{
 			// The definition may well live in an imported file, so the symbol
 			// carries its own document. Falling back keeps older trees working.
-			"uri": definitionURI(symbol, uri),
-			"range": map[string]interface{}{
-				"start": map[string]interface{}{"line": symbol.Position.Line, "character": symbol.Position.Character},
-				"end":   map[string]interface{}{"line": symbol.Position.Line, "character": symbol.Position.Character + len(symbol.Name)},
+			URI: definitionURI(symbol, uri),
+			Range: Range{
+				Start: symbol.Position,
+				End:   Position{Line: symbol.Position.Line, Character: symbol.Position.Character + len(symbol.Name)},
 			},
 		}
 	}

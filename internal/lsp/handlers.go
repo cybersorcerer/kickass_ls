@@ -54,56 +54,47 @@ func handleInitialize(msg requestMessage, writer *bufio.Writer) {
 	if decodeParams(msg, &params) {
 		initWorkspace(params)
 	}
-	respond(writer, msg.ID, map[string]interface{}{
-		"capabilities": map[string]interface{}{
-			"textDocumentSync": map[string]interface{}{
-				"openClose": true,
-				"change":    float64(1), // Full sync
-			},
-			"hoverProvider": true,
-			"completionProvider": map[string]interface{}{
-				"resolveProvider":   false,
-				"triggerCharacters": []string{" ", ".", "$", "#"},
-			},
-			"definitionProvider":              true,
-			"referencesProvider":              true,
-			"documentSymbolProvider":          true,
-			"documentFormattingProvider":      true,
-			"documentRangeFormattingProvider": true,
-			"semanticTokensProvider": map[string]interface{}{
-				"legend": map[string]interface{}{
-					"tokenTypes": []string{
-						"keyword",       // 0
-						"variable",      // 1
-						"function",      // 2
-						"macro",         // 3
-						"pseudocommand", // 4
-						"number",        // 5
-						"comment",       // 6
-						"string",        // 7
-						"operator",      // 8
-						"mnemonic",      // 9
-						"directive",     // 10
-						"preprocessor",  // 11
-						"label",         // 12
-					},
-					"tokenModifiers": []string{
-						"declaration", "readonly",
-					},
-				},
-				"full": true,
-			},
-			"workspace": map[string]interface{}{
-				"workspaceFolders": map[string]interface{}{
-					"supported": true,
-				},
-			},
+	respond(writer, msg.ID, initializeResult())
+}
+
+// initializeResult lists what the server can do.
+func initializeResult() InitializeResult {
+	capabilities := ServerCapabilities{
+		TextDocumentSync: TextDocumentSyncOptions{OpenClose: true, Change: 1},
+		HoverProvider:    true,
+		CompletionProvider: CompletionOptions{
+			ResolveProvider:   false,
+			TriggerCharacters: []string{" ", ".", "$", "#"},
 		},
-		"serverInfo": map[string]interface{}{
-			"name":    "kickass_ls",
-			"version": serverVersion,
-		},
-	})
+		DefinitionProvider:              true,
+		ReferencesProvider:              true,
+		DocumentSymbolProvider:          true,
+		DocumentFormattingProvider:      true,
+		DocumentRangeFormattingProvider: true,
+	}
+	capabilities.SemanticTokensProvider.Legend.TokenTypes = []string{
+		"keyword",       // 0
+		"variable",      // 1
+		"function",      // 2
+		"macro",         // 3
+		"pseudocommand", // 4
+		"number",        // 5
+		"comment",       // 6
+		"string",        // 7
+		"operator",      // 8
+		"mnemonic",      // 9
+		"directive",     // 10
+		"preprocessor",  // 11
+		"label",         // 12
+	}
+	capabilities.SemanticTokensProvider.Legend.TokenModifiers = []string{"declaration", "readonly"}
+	capabilities.SemanticTokensProvider.Full = true
+	capabilities.Workspace.WorkspaceFolders.Supported = true
+
+	return InitializeResult{
+		Capabilities: capabilities,
+		ServerInfo:   ServerInfo{Name: "kickass_ls", Version: serverVersion},
+	}
 }
 
 func handleInitialized(msg requestMessage, writer *bufio.Writer) {
@@ -251,7 +242,7 @@ func handleDidClose(msg requestMessage, writer *bufio.Writer) {
 func handleHover(msg requestMessage, writer *bufio.Writer) {
 	log.Debug("Handling textDocument/hover request.")
 	var params TextDocumentPositionParams
-	var result interface{}
+	var result *Hover
 	if decodeParams(msg, &params) {
 		result = hover(params.TextDocument.URI, params.Position.Line, params.Position.Character)
 	}
@@ -261,7 +252,7 @@ func handleHover(msg requestMessage, writer *bufio.Writer) {
 // hover describes the word under the cursor: a mnemonic, a directive, a
 // built-in function or constant, a C64 address, or a symbol of the document,
 // in that order. It returns nil when there is nothing to say.
-func hover(uri string, lineNum, charNum int) interface{} {
+func hover(uri string, lineNum, charNum int) *Hover {
 	documentStore.RLock()
 	text, docFound := documentStore.documents[uri]
 	documentStore.RUnlock()
@@ -287,13 +278,8 @@ func hover(uri string, lineNum, charNum int) interface{} {
 		word = memoryAddr // Use memory address instead of regular word
 	}
 
-	markdown := func(value string) interface{} {
-		return map[string]interface{}{
-			"contents": map[string]interface{}{
-				"kind":  "markdown",
-				"value": value,
-			},
-		}
+	markdown := func(value string) *Hover {
+		return &Hover{Contents: MarkupContent{Kind: "markdown", Value: value}}
 	}
 
 	if description := getOpcodeDescription(strings.ToUpper(word)); description != "" {
@@ -379,7 +365,7 @@ func handleDefinition(msg requestMessage, writer *bufio.Writer) {
 func handleReferences(msg requestMessage, writer *bufio.Writer) {
 	log.Debug("Handling textDocument/references request.")
 	var params ReferenceParams
-	var result interface{}
+	var result []Location
 	if decodeParams(msg, &params) {
 		includeDeclaration := true
 		if params.Context.IncludeDeclaration != nil {
@@ -392,7 +378,7 @@ func handleReferences(msg requestMessage, writer *bufio.Writer) {
 
 // references finds the uses of the symbol under the cursor across the
 // translation unit. It returns nil when the cursor is not on a known symbol.
-func references(uri string, lineNum, charNum int, includeDeclaration bool) interface{} {
+func references(uri string, lineNum, charNum int, includeDeclaration bool) []Location {
 	documentStore.RLock()
 	text, docFound := documentStore.documents[uri]
 	documentStore.RUnlock()
@@ -440,33 +426,23 @@ func references(uri string, lineNum, charNum int, includeDeclaration bool) inter
 	if includeDeclaration || len(refs) == 0 {
 		return refs
 	}
-	// Filter out the declaration
-	filteredReferences := []map[string]interface{}{}
+	// Filter out the declaration. Across files the same line and column can
+	// belong to a different document, so the URI has to match too.
+	filtered := []Location{}
 	declarationURI := definitionURI(symbol, uri)
 	for _, ref := range refs {
-		if refRange, ok := ref["range"].(map[string]interface{}); ok {
-			if start, ok := refRange["start"].(map[string]interface{}); ok {
-				if refLine, ok := start["line"].(float64); ok {
-					if refChar, ok := start["character"].(float64); ok {
-						// Across files the same line and column can belong to a
-						// different document, so the URI has to match too.
-						refURI, _ := ref["uri"].(string)
-						if refURI != declarationURI ||
-							int(refLine) != symbol.Position.Line ||
-							int(refChar) != symbol.Position.Character {
-							filteredReferences = append(filteredReferences, ref)
-						}
-					}
-				}
-			}
+		if ref.URI != declarationURI ||
+			ref.Range.Start.Line != symbol.Position.Line ||
+			ref.Range.Start.Character != symbol.Position.Character {
+			filtered = append(filtered, ref)
 		}
 	}
-	return filteredReferences
+	return filtered
 }
 
 // multiLabelReferences finds the definitions and uses of a multi label such as
 // !loop in the document. It returns nil when the label is not known.
-func multiLabelReferences(uri, token string, lines []string) interface{} {
+func multiLabelReferences(uri, token string, lines []string) []Location {
 	// Multi-label: strip the direction suffix to get the base name
 	labelName := strings.TrimPrefix(token, "!")
 	labelName = strings.TrimSuffix(labelName, "+")
@@ -492,7 +468,7 @@ func multiLabelReferences(uri, token string, lines []string) interface{} {
 	log.Debug("textDocument/references: Found %d instances of multi-label '%s'", len(instances), labelName)
 
 	// Search for all references in the document
-	locations := []map[string]interface{}{}
+	locations := []Location{}
 	for lineIdx, line := range lines {
 		searchPatterns := []string{
 			"!" + labelName + "+", // Forward reference
@@ -509,17 +485,11 @@ func multiLabelReferences(uri, token string, lines []string) interface{} {
 				}
 
 				actualIndex := searchIndex + index
-				locations = append(locations, map[string]interface{}{
-					"uri": uri,
-					"range": map[string]interface{}{
-						"start": map[string]interface{}{
-							"line":      lineIdx,
-							"character": actualIndex,
-						},
-						"end": map[string]interface{}{
-							"line":      lineIdx,
-							"character": actualIndex + len(pattern),
-						},
+				locations = append(locations, Location{
+					URI: uri,
+					Range: Range{
+						Start: Position{Line: lineIdx, Character: actualIndex},
+						End:   Position{Line: lineIdx, Character: actualIndex + len(pattern)},
 					},
 				})
 
@@ -551,7 +521,7 @@ func handleSemanticTokens(msg requestMessage, writer *bufio.Writer) {
 		documentStore.RLock()
 		text := documentStore.documents[uri]
 		documentStore.RUnlock()
-		result = map[string]interface{}{"data": generateSemanticTokens(uri, text)}
+		result = SemanticTokens{Data: generateSemanticTokens(uri, text)}
 	}
 	respond(writer, msg.ID, result)
 }

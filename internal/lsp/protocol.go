@@ -74,3 +74,88 @@ type DidChangeWatchedFilesParams struct {
 type TextDocumentParams struct {
 	TextDocument TextDocumentIdentifier `json:"textDocument"`
 }
+
+// notificationMessage is a message from the server that expects no answer.
+type notificationMessage struct {
+	JSONRPC string      `json:"jsonrpc"`
+	Method  string      `json:"method"`
+	Params  interface{} `json:"params"`
+}
+
+type Location struct {
+	URI   string `json:"uri"`
+	Range Range  `json:"range"`
+}
+
+type MarkupContent struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+type Hover struct {
+	Contents MarkupContent `json:"contents"`
+}
+
+type SemanticTokens struct {
+	Data []int `json:"data"`
+}
+
+type PublishDiagnosticsParams struct {
+	URI         string          `json:"uri"`
+	Diagnostics []LSPDiagnostic `json:"diagnostics"`
+}
+
+// LSPDiagnostic is a Diagnostic as the protocol sends it.
+type LSPDiagnostic struct {
+	Range    Range              `json:"range"`
+	Severity DiagnosticSeverity `json:"severity"`
+	Message  string             `json:"message"`
+	Source   string             `json:"source"`
+}
+
+type InitializeResult struct {
+	Capabilities ServerCapabilities `json:"capabilities"`
+	ServerInfo   ServerInfo         `json:"serverInfo"`
+}
+
+type ServerInfo struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+type ServerCapabilities struct {
+	TextDocumentSync                TextDocumentSyncOptions `json:"textDocumentSync"`
+	HoverProvider                   bool                    `json:"hoverProvider"`
+	CompletionProvider              CompletionOptions       `json:"completionProvider"`
+	DefinitionProvider              bool                    `json:"definitionProvider"`
+	ReferencesProvider              bool                    `json:"referencesProvider"`
+	DocumentSymbolProvider          bool                    `json:"documentSymbolProvider"`
+	DocumentFormattingProvider      bool                    `json:"documentFormattingProvider"`
+	DocumentRangeFormattingProvider bool                    `json:"documentRangeFormattingProvider"`
+	SemanticTokensProvider          SemanticTokensOptions   `json:"semanticTokensProvider"`
+	Workspace                       WorkspaceCapabilities   `json:"workspace"`
+}
+
+type TextDocumentSyncOptions struct {
+	OpenClose bool `json:"openClose"`
+	Change    int  `json:"change"` // 1 = full sync
+}
+
+type CompletionOptions struct {
+	ResolveProvider   bool     `json:"resolveProvider"`
+	TriggerCharacters []string `json:"triggerCharacters"`
+}
+
+type SemanticTokensOptions struct {
+	Legend struct {
+		TokenTypes     []string `json:"tokenTypes"`
+		TokenModifiers []string `json:"tokenModifiers"`
+	} `json:"legend"`
+	Full bool `json:"full"`
+}
+
+type WorkspaceCapabilities struct {
+	WorkspaceFolders struct {
+		Supported bool `json:"supported"`
+	} `json:"workspaceFolders"`
+}
