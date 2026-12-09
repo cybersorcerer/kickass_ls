@@ -486,17 +486,29 @@ var symbolStore = struct {
 
 // AnalysisJob represents a parsing/analysis job
 type AnalysisJob struct {
-	URI     string
-	Content string
-	Writer  *bufio.Writer
-	IsOpen  bool // true for didOpen, false for didChange
+	URI    string
+	Writer *bufio.Writer
+	IsOpen bool // true for didOpen, false for didChange
 }
 
-// analysisQueue processes parsing jobs asynchronously
-var analysisQueue = make(chan AnalysisJob, 10)
+// analysisQueue holds the documents waiting for analysis, each at most once,
+// in the order they were first queued. The worker reads the current text from
+// the document store, so a later edit makes an earlier request for the same
+// document redundant: typing fast analyses the latest state once instead of
+// every keystroke in turn.
+var analysisQueue = struct {
+	sync.Mutex
+	order   []string
+	pending map[string]AnalysisJob
+	wake    chan struct{}
+}{
+	pending: make(map[string]AnalysisJob),
+	wake:    make(chan struct{}, 1),
+}
 var analysisWorkerStarted = false
 
-// startAnalysisWorker starts the background worker for processing analysis jobs
+// startAnalysisWorker starts the background worker for processing analysis jobs.
+// It is the only place analysis runs, so two analyses never overlap.
 func startAnalysisWorker() {
 	if analysisWorkerStarted {
 		return
@@ -505,10 +517,30 @@ func startAnalysisWorker() {
 
 	go func() {
 		log.Debug("Analysis worker started")
-		for job := range analysisQueue {
-			processAnalysisJob(job)
+		for range analysisQueue.wake {
+			for {
+				job, ok := nextAnalysisJob()
+				if !ok {
+					break
+				}
+				processAnalysisJob(job)
+			}
 		}
 	}()
+}
+
+// nextAnalysisJob takes the oldest queued document off the queue.
+func nextAnalysisJob() (AnalysisJob, bool) {
+	analysisQueue.Lock()
+	defer analysisQueue.Unlock()
+	if len(analysisQueue.order) == 0 {
+		return AnalysisJob{}, false
+	}
+	uri := analysisQueue.order[0]
+	analysisQueue.order = analysisQueue.order[1:]
+	job := analysisQueue.pending[uri]
+	delete(analysisQueue.pending, uri)
+	return job, true
 }
 
 // processAnalysisJob processes a single analysis job
@@ -532,23 +564,23 @@ func processAnalysisJob(job AnalysisJob) {
 	}
 }
 
-// submitAnalysisJob submits a job to the analysis queue (non-blocking)
-func submitAnalysisJob(uri, content string, writer *bufio.Writer, isOpen bool) {
-	job := AnalysisJob{
-		URI:     uri,
-		Content: content,
-		Writer:  writer,
-		IsOpen:  isOpen,
+// submitAnalysisJob queues a document for analysis (non-blocking). A document
+// that is already waiting stays where it is.
+func submitAnalysisJob(uri string, writer *bufio.Writer, isOpen bool) {
+	analysisQueue.Lock()
+	if queued, ok := analysisQueue.pending[uri]; ok {
+		isOpen = isOpen || queued.IsOpen
+	} else {
+		analysisQueue.order = append(analysisQueue.order, uri)
 	}
+	analysisQueue.pending[uri] = AnalysisJob{URI: uri, Writer: writer, IsOpen: isOpen}
+	analysisQueue.Unlock()
+	log.Debug("Queued analysis job for %s", uri)
 
 	select {
-	case analysisQueue <- job:
-		// Job queued successfully
-		log.Debug("Queued analysis job for %s", uri)
+	case analysisQueue.wake <- struct{}{}:
 	default:
-		// Queue is full - process synchronously as fallback
-		log.Debug("Analysis queue full, processing %s synchronously", uri)
-		processAnalysisJob(job)
+		// The worker has a wake up pending already and will see this job.
 	}
 }
 
@@ -824,8 +856,8 @@ func Start() {
 
 						// Re-analyze all open documents with new configuration
 						documentStore.RLock()
-						for uri, content := range documentStore.documents {
-							submitAnalysisJob(uri, content, writer, false)
+						for uri := range documentStore.documents {
+							submitAnalysisJob(uri, writer, false)
 						}
 						documentStore.RUnlock()
 
@@ -889,7 +921,7 @@ func Start() {
 							log.Info("Stored document %s", uri)
 
 							// Submit analysis job asynchronously
-							submitAnalysisJob(uri, text, writer, true)
+							submitAnalysisJob(uri, writer, true)
 						}
 					}
 				}
@@ -908,7 +940,7 @@ func Start() {
 									log.Info("Updated document %s", uri)
 
 									// Submit analysis job asynchronously
-									submitAnalysisJob(uri, newText, writer, false)
+									submitAnalysisJob(uri, writer, false)
 								}
 							}
 						}
