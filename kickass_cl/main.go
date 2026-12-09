@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -18,8 +19,21 @@ func main() {
 		htmlReport  = flag.String("html", "", "Save test results as HTML report")
 		verbose     = flag.Bool("verbose", false, "Verbose output")
 		interactive = flag.Bool("interactive", false, "Interactive mode for manual testing")
+		snapshot    = flag.String("snapshot", "", "Send the same requests to every .asm file below -root and write the answers to this file")
 	)
 	flag.Parse()
+
+	if *snapshot != "" {
+		var args []string
+		if *serverArgs != "" {
+			args = strings.Fields(*serverArgs)
+		}
+		if err := runSnapshot(*serverPath, args, *rootPath, *snapshot); err != nil {
+			fmt.Printf("Snapshot failed: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *interactive {
 		runInteractiveMode(*serverPath, *serverArgs, *rootPath, *verbose)

@@ -8,8 +8,11 @@ bin/
 # match the kickass_cl source directory.
 /kickass_ls
 /kickass_cl
+# /kickass_cl also matches the source directory; take the directory back.
+!/kickass_cl/
 kickass_cl/kickass_cl
 kickass_cl/test-client
+kickass_cl/c64.nvim
 
 # Logs
 kickass_ls.log
