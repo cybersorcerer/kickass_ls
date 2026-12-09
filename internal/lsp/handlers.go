@@ -317,7 +317,7 @@ func hover(uri string, lineNum, charNum int) *Hover {
 
 func handleCompletion(msg requestMessage, writer *bufio.Writer) {
 	log.Debug("Handling textDocument/completion request.")
-	completionItems := make([]map[string]interface{}, 0)
+	completionItems := []CompletionItem{}
 
 	var params TextDocumentPositionParams
 	if decodeParams(msg, &params) {
@@ -343,10 +343,7 @@ func handleCompletion(msg requestMessage, writer *bufio.Writer) {
 		}
 	}
 
-	respond(writer, msg.ID, map[string]interface{}{
-		"isIncomplete": false,
-		"items":        completionItems,
-	})
+	respond(writer, msg.ID, CompletionList{IsIncomplete: false, Items: completionItems})
 }
 
 func handleDefinition(msg requestMessage, writer *bufio.Writer) {

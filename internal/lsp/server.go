@@ -829,12 +829,12 @@ func GetCompletionContext(line string, char int) (contextType CompletionContextT
 }
 
 // GenerateCompletions is the exported version of generateCompletions for test mode
-func GenerateCompletions(symbolTree *Scope, lineNum int, contextType CompletionContextType, wordToComplete string) []map[string]interface{} {
+func GenerateCompletions(symbolTree *Scope, lineNum int, contextType CompletionContextType, wordToComplete string) []CompletionItem {
 	return generateCompletions(symbolTree, lineNum, contextType, wordToComplete, "", 0, "")
 }
 
 // GenerateCompletionsWithContext is the extended version for test mode with line context
-func GenerateCompletionsWithContext(symbolTree *Scope, lineNum int, contextType CompletionContextType, wordToComplete string, lineContent string, cursorPos int) []map[string]interface{} {
+func GenerateCompletionsWithContext(symbolTree *Scope, lineNum int, contextType CompletionContextType, wordToComplete string, lineContent string, cursorPos int) []CompletionItem {
 	return generateCompletions(symbolTree, lineNum, contextType, wordToComplete, lineContent, cursorPos, "")
 }
 
@@ -1647,8 +1647,8 @@ func getPrecedingMnemonicOrDirective(lineContent string, cursorPos int) (string,
 	return "", false, false
 }
 
-func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionContextType, wordToComplete string, lineContent string, cursorPos int, documentText string) []map[string]interface{} {
-	items := []map[string]interface{}{}
+func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionContextType, wordToComplete string, lineContent string, cursorPos int, documentText string) []CompletionItem {
+	items := []CompletionItem{}
 
 	log.Debug("generateCompletions called: lineNum=%d, contextType=%v, wordToComplete='%s', lineContent='%s', cursorPos=%d",
 		lineNum, contextType, wordToComplete, lineContent, cursorPos)
@@ -1666,13 +1666,13 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 	if wordStart < 0 {
 		wordStart = 0
 	}
-	makeTextEdit := func(newText string) map[string]interface{} {
-		return map[string]interface{}{
-			"range": map[string]interface{}{
-				"start": map[string]interface{}{"line": lineNum, "character": wordStart},
-				"end":   map[string]interface{}{"line": lineNum, "character": cursorPos},
+	makeTextEdit := func(newText string) *TextEdit {
+		return &TextEdit{
+			Range: Range{
+				Start: Position{Line: lineNum, Character: wordStart},
+				End:   Position{Line: lineNum, Character: cursorPos},
 			},
-			"newText": newText,
+			NewText: newText,
 		}
 	}
 
@@ -1831,13 +1831,13 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 		if memWordStart < 0 {
 			memWordStart = 0
 		}
-		makeMemTextEdit := func(newText string) map[string]interface{} {
-			return map[string]interface{}{
-				"range": map[string]interface{}{
-					"start": map[string]interface{}{"line": lineNum, "character": memWordStart},
-					"end":   map[string]interface{}{"line": lineNum, "character": cursorPos},
+		makeMemTextEdit := func(newText string) *TextEdit {
+			return &TextEdit{
+				Range: Range{
+					Start: Position{Line: lineNum, Character: memWordStart},
+					End:   Position{Line: lineNum, Character: cursorPos},
 				},
-				"newText": newText,
+				NewText: newText,
 			}
 		}
 
@@ -1865,12 +1865,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 				// Apply the user's case style to the address
 				casedAddress := applyCase(memoryPrefix, addressWithDollar)
 
-				item := map[string]interface{}{
-					"label":         casedAddress,
-					"kind":          float64(12), // Value/Constant
-					"detail":        fmt.Sprintf("%s - %s", region.Category, region.Name),
-					"documentation": documentation,
-					"textEdit":      makeMemTextEdit(casedAddress),
+				item := CompletionItem{
+					Label:         casedAddress,
+					Kind:          12, // Value/Constant
+					Detail:        fmt.Sprintf("%s - %s", region.Category, region.Name),
+					Documentation: documentation,
+					TextEdit:      makeMemTextEdit(casedAddress),
 				}
 				items = append(items, item)
 			}
@@ -1889,10 +1889,10 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 		symbols := symbolTree.FindAllVisibleSymbols(lineNum)
 		for _, symbol := range symbols {
 			if symbol.Kind == Label && strings.HasPrefix(symbol.Name, wordToComplete) {
-				item := map[string]interface{}{
-					"label":  symbol.Name,
-					"kind":   toCompletionItemKind(symbol.Kind),
-					"detail": symbol.Value,
+				item := CompletionItem{
+					Label:  symbol.Name,
+					Kind:   toCompletionItemKind(symbol.Kind),
+					Detail: symbol.Value,
 				}
 				items = append(items, item)
 			}
@@ -1912,12 +1912,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 						documentation = info.Description
 					}
 					label := "#" + displayName
-					items = append(items, map[string]interface{}{
-						"label":         label,
-						"kind":          float64(14), // Keyword
-						"detail":        "Preprocessor Statement",
-						"documentation": documentation,
-						"textEdit":      makeTextEdit(label),
+					items = append(items, CompletionItem{
+						Label:         label,
+						Kind:          14, // Keyword
+						Detail:        "Preprocessor Statement",
+						Documentation: documentation,
+						TextEdit:      makeTextEdit(label),
 					})
 				}
 			}
@@ -1931,14 +1931,14 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 		// Add built-in constants
 		for _, const_ := range builtinConstants {
 			if strings.HasPrefix(strings.ToLower(const_.Name), strings.ToLower(wordToComplete)) {
-				item := map[string]interface{}{
-					"label":         const_.Name,
-					"kind":          float64(21), // Constant
-					"detail":        fmt.Sprintf("%s constant", const_.Category),
-					"documentation": const_.Description,
+				item := CompletionItem{
+					Label:         const_.Name,
+					Kind:          21, // Constant
+					Detail:        fmt.Sprintf("%s constant", const_.Category),
+					Documentation: const_.Description,
 				}
 				if const_.Value != "" {
-					item["detail"] = fmt.Sprintf("%s = %s", const_.Name, const_.Value)
+					item.Detail = fmt.Sprintf("%s = %s", const_.Name, const_.Value)
 				}
 				items = append(items, item)
 			}
@@ -1948,10 +1948,10 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 		symbols := symbolTree.FindAllVisibleSymbols(lineNum)
 		for _, symbol := range symbols {
 			if symbol.Kind == Constant && strings.HasPrefix(symbol.Name, wordToComplete) {
-				item := map[string]interface{}{
-					"label":  symbol.Name,
-					"kind":   toCompletionItemKind(symbol.Kind),
-					"detail": symbol.Value,
+				item := CompletionItem{
+					Label:  symbol.Name,
+					Kind:   toCompletionItemKind(symbol.Kind),
+					Detail: symbol.Value,
 				}
 				items = append(items, item)
 			}
@@ -1968,11 +1968,11 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 					if wordToComplete != "" && !strings.HasPrefix(strings.ToLower(value), strings.ToLower(wordToComplete)) {
 						continue
 					}
-					items = append(items, map[string]interface{}{
-						"label":    value,
-						"kind":     float64(12), // Value
-						"detail":   precedingName + " value",
-						"textEdit": makeTextEdit(value),
+					items = append(items, CompletionItem{
+						Label:    value,
+						Kind:     12, // Value
+						Detail:   precedingName + " value",
+						TextEdit: makeTextEdit(value),
 					})
 				}
 				return items
@@ -1999,13 +1999,13 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 			if namespaceScope != nil {
 				for _, symbol := range namespaceScope.Symbols {
 					if strings.HasPrefix(symbol.Name, partialSymbol) {
-						item := map[string]interface{}{
-							"label":  symbol.Name,
-							"kind":   toCompletionItemKind(symbol.Kind),
-							"detail": symbol.Value,
+						item := CompletionItem{
+							Label:  symbol.Name,
+							Kind:   toCompletionItemKind(symbol.Kind),
+							Detail: symbol.Value,
 						}
 						if symbol.Kind == Function {
-							item["textEdit"] = makeTextEdit(symbol.Name)
+							item.TextEdit = makeTextEdit(symbol.Name)
 						}
 						items = append(items, item)
 					}
@@ -2028,16 +2028,16 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 					shouldInclude := useRelaxedMatching ||
 						strings.HasPrefix(strings.ToLower(fn.Name), strings.ToLower(wordToComplete))
 					if shouldInclude {
-						item := map[string]interface{}{
-							"label":            fn.Name,
-							"kind":             float64(3), // Function
-							"detail":           fn.Signature,
-							"documentation":    fmt.Sprintf("**%s**\n\n%s", fn.Category, fn.Description),
-							"textEdit":         makeTextEdit(fn.Name + "(${1})"),
-							"insertTextFormat": 2, // Snippet
+						item := CompletionItem{
+							Label:            fn.Name,
+							Kind:             3, // Function
+							Detail:           fn.Signature,
+							Documentation:    fmt.Sprintf("**%s**\n\n%s", fn.Category, fn.Description),
+							TextEdit:         makeTextEdit(fn.Name + "(${1})"),
+							InsertTextFormat: 2, // Snippet
 						}
 						if len(fn.Examples) > 0 {
-							item["documentation"] = fmt.Sprintf("**%s**\n\n%s\n\n**Example:** `%s`",
+							item.Documentation = fmt.Sprintf("**%s**\n\n%s\n\n**Example:** `%s`",
 								fn.Category, fn.Description, fn.Examples[0])
 						}
 						items = append(items, item)
@@ -2055,17 +2055,17 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 							doc = addressingModeDoc + doc
 						}
 
-						item := map[string]interface{}{
-							"label":         const_.Name,
-							"kind":          float64(21), // Constant
-							"detail":        fmt.Sprintf("%s constant", const_.Category),
-							"documentation": doc,
+						item := CompletionItem{
+							Label:         const_.Name,
+							Kind:          21, // Constant
+							Detail:        fmt.Sprintf("%s constant", const_.Category),
+							Documentation: doc,
 						}
 						if const_.Value != "" {
-							item["detail"] = fmt.Sprintf("%s = %s", const_.Name, const_.Value)
+							item.Detail = fmt.Sprintf("%s = %s", const_.Name, const_.Value)
 						}
 						if len(const_.Examples) > 0 {
-							item["documentation"] = fmt.Sprintf("%s\n\n**Example:** `%s`",
+							item.Documentation = fmt.Sprintf("%s\n\n**Example:** `%s`",
 								doc, const_.Examples[0])
 						}
 						items = append(items, item)
@@ -2088,14 +2088,14 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 						detail = " " // Use space instead of empty to avoid grouping
 					}
 
-					item := map[string]interface{}{
-						"label":         symbol.Name,
-						"kind":          toCompletionItemKind(symbol.Kind),
-						"detail":        detail,
-						"documentation": doc,
+					item := CompletionItem{
+						Label:         symbol.Name,
+						Kind:          toCompletionItemKind(symbol.Kind),
+						Detail:        detail,
+						Documentation: doc,
 					}
 					if symbol.Kind == Function {
-						item["textEdit"] = makeTextEdit(symbol.Name)
+						item.TextEdit = makeTextEdit(symbol.Name)
 					}
 					items = append(items, item)
 				}
@@ -2118,12 +2118,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 						documentation = directiveInfo.Description
 					}
 					label := "." + displayName
-					items = append(items, map[string]interface{}{
-						"label":         label,
-						"kind":          float64(14), // Keyword
-						"detail":        "Kick Assembler Directive",
-						"documentation": documentation,
-						"textEdit":      makeTextEdit(label),
+					items = append(items, CompletionItem{
+						Label:         label,
+						Kind:          14, // Keyword
+						Detail:        "Kick Assembler Directive",
+						Documentation: documentation,
+						TextEdit:      makeTextEdit(label),
 					})
 				}
 			}
@@ -2132,12 +2132,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 			for _, d := range kickassDirectives {
 				if strings.HasPrefix(strings.ToLower(d.Directive), strings.ToLower(wordToComplete)) {
 					label := applyCase(wordToComplete, d.Directive)
-					items = append(items, map[string]interface{}{
-						"label":         label,
-						"kind":          float64(14), // Keyword
-						"detail":        "Kick Assembler Directive",
-						"documentation": d.Description,
-						"textEdit":      makeTextEdit(label),
+					items = append(items, CompletionItem{
+						Label:         label,
+						Kind:          14, // Keyword
+						Detail:        "Kick Assembler Directive",
+						Documentation: d.Description,
+						TextEdit:      makeTextEdit(label),
 					})
 				}
 			}
@@ -2158,12 +2158,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 						documentation = directiveInfo.Description
 					}
 					label := "." + displayName
-					items = append(items, map[string]interface{}{
-						"label":         label,
-						"kind":          float64(14), // Keyword
-						"detail":        "Kick Assembler Directive",
-						"documentation": documentation,
-						"textEdit":      makeTextEdit(label),
+					items = append(items, CompletionItem{
+						Label:         label,
+						Kind:          14, // Keyword
+						Detail:        "Kick Assembler Directive",
+						Documentation: documentation,
+						TextEdit:      makeTextEdit(label),
 					})
 				}
 			}
@@ -2172,12 +2172,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 			for _, d := range kickassDirectives {
 				if strings.HasPrefix(strings.ToLower(d.Directive), strings.ToLower(wordToComplete)) {
 					label := applyCase(wordToComplete, d.Directive)
-					items = append(items, map[string]interface{}{
-						"label":         label,
-						"kind":          float64(14), // Keyword
-						"detail":        "Kick Assembler Directive",
-						"documentation": d.Description,
-						"textEdit":      makeTextEdit(label),
+					items = append(items, CompletionItem{
+						Label:         label,
+						Kind:          14, // Keyword
+						Detail:        "Kick Assembler Directive",
+						Documentation: d.Description,
+						TextEdit:      makeTextEdit(label),
 					})
 				}
 			}
@@ -2194,12 +2194,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 						documentation = info.Description
 					}
 					label := "#" + displayName
-					items = append(items, map[string]interface{}{
-						"label":         label,
-						"kind":          float64(14), // Keyword
-						"detail":        "Preprocessor Statement",
-						"documentation": documentation,
-						"textEdit":      makeTextEdit(label),
+					items = append(items, CompletionItem{
+						Label:         label,
+						Kind:          14, // Keyword
+						Detail:        "Preprocessor Statement",
+						Documentation: documentation,
+						TextEdit:      makeTextEdit(label),
 					})
 				}
 			}
@@ -2215,10 +2215,10 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 				if symbol.Kind == Macro {
 					label = "+" + symbol.Name
 				}
-				item := map[string]interface{}{
-					"label":  label,
-					"kind":   toCompletionItemKind(symbol.Kind),
-					"detail": symbol.Signature,
+				item := CompletionItem{
+					Label:  label,
+					Kind:   toCompletionItemKind(symbol.Kind),
+					Detail: symbol.Signature,
 				}
 				items = append(items, item)
 			}
@@ -2265,12 +2265,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 							}
 						}
 						label := applyCase(wordToComplete, mnemonicName)
-						items = append(items, map[string]interface{}{
-							"label":         label,
-							"kind":          float64(14), // Keyword
-							"detail":        detail,
-							"documentation": documentation,
-							"textEdit":      makeTextEdit(label),
+						items = append(items, CompletionItem{
+							Label:         label,
+							Kind:          14, // Keyword
+							Detail:        detail,
+							Documentation: documentation,
+							TextEdit:      makeTextEdit(label),
 						})
 					}
 				}
@@ -2279,12 +2279,12 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 				for _, m := range mnemonics {
 					if strings.HasPrefix(strings.ToUpper(m.Mnemonic), strings.ToUpper(wordToComplete)) {
 						label := applyCase(wordToComplete, m.Mnemonic)
-						items = append(items, map[string]interface{}{
-							"label":         label,
-							"kind":          float64(14), // Keyword
-							"detail":        "6502/6510 Opcode",
-							"documentation": m.Description,
-							"textEdit":      makeTextEdit(label),
+						items = append(items, CompletionItem{
+							Label:         label,
+							Kind:          14, // Keyword
+							Detail:        "6502/6510 Opcode",
+							Documentation: m.Description,
+							TextEdit:      makeTextEdit(label),
 						})
 					}
 				}

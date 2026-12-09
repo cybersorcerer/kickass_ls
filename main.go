@@ -320,31 +320,27 @@ func runCompletionTest(filePos, mnemonicPath, kickassDir string) {
 	// Categorize and count completions
 	categories := make(map[string]int)
 	for _, completion := range completions {
-		if kind, ok := completion["kind"].(float64); ok {
-			switch int(kind) {
-			case 1: // Text
-				categories["text"]++
-			case 3: // Function
-				categories["function"]++
-			case 6: // Variable
-				categories["variable"]++
-			case 13: // Enum
-				categories["constant"]++
-			case 14: // Instruction
-				categories["instruction"]++
-			case 21: // Constant
-				categories["constant"]++
-			default:
-				categories["other"]++
-			}
+		switch int(completion.Kind) {
+		case 1: // Text
+			categories["text"]++
+		case 3: // Function
+			categories["function"]++
+		case 6: // Variable
+			categories["variable"]++
+		case 13: // Enum
+			categories["constant"]++
+		case 14: // Instruction
+			categories["instruction"]++
+		case 21: // Constant
+			categories["constant"]++
+		default:
+			categories["other"]++
 		}
 
-		if label, ok := completion["label"].(string); ok {
-			if detail, ok := completion["detail"].(string); ok {
-				fmt.Printf("- %s (%s)\n", label, detail)
-			} else {
-				fmt.Printf("- %s\n", label)
-			}
+		if completion.Detail != "" {
+			fmt.Printf("- %s (%s)\n", completion.Label, completion.Detail)
+		} else {
+			fmt.Printf("- %s\n", completion.Label)
 		}
 	}
 
