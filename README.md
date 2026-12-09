@@ -10,10 +10,29 @@ Made with love for the retro computing community.
 
 ## Changelog
 
-### Unreleased
+### v1.2.0
 
-- The I/O, stack and KERNAL ROM ranges behind the memory layout checks moved from the code into a new `areas` section of `c64memory.json`. A `c64memory.json` without it switches those checks off and says so in the log
-- The magic number hint names any address `c64memory.json` lists, e.g. `$D011` → "VIC Control Register 1", instead of a fixed table of seven addresses in the code. That table gave `$FCE2` (64738, the reset entry) the wrong address `$FCEA`
+`c64memory.json` has a new `areas` section. Install the data files of this release together with the binary.
+
+**Fixes**
+
+- Find references with `includeDeclaration: false` always came back empty: the filter read the positions as a different number type than they were stored as and threw every reference away
+- The hover of a register listed its bit fields in a different order on every request, and of a longer value list it showed a random eight: `$D020` offered different colours each time. Both are sorted by number now
+- The magic number hint for `$FCE2` (64738, the reset entry) named the address `$FCEA`
+
+**Source of Truth**
+
+- The I/O, stack and KERNAL ROM ranges behind the memory layout checks moved from the code into the `areas` section of `c64memory.json`. A `c64memory.json` without it switches those checks off and says so in the log
+- The magic number hint names any address `c64memory.json` lists, e.g. `$D011` → "VIC Control Register 1", instead of a fixed table of seven addresses in the code
+
+**Responsiveness**
+
+- A document waits for analysis at most once. Typing fast analyses the latest text once instead of every keystroke in turn, and a full queue no longer starts a second analysis next to the worker
+
+**Internals**
+
+- Every LSP method has its own handler with typed params and results instead of one 800 line switch over untyped maps. Completion items no longer carry empty `detail` and `documentation` fields
+- The test client has a `-snapshot` mode: it sends the same requests to every `.asm` file below `-root` and writes the answers, so two server builds can be compared request by request
 
 ### v1.1.1
 

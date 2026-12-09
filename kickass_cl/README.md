@@ -9,6 +9,7 @@ A comprehensive LSP test client for the Kick Assembler Language Server (`kickass
 - [Usage Modes](#usage-modes)
   - [Quick Test Mode](#quick-test-mode)
   - [Test Suite Mode](#test-suite-mode)
+  - [Snapshot Mode](#snapshot-mode)
   - [Interactive Mode](#interactive-mode)
 - [Test Suite Format](#test-suite-format)
 - [LSP Features Supported](#lsp-features-supported)
@@ -149,6 +150,22 @@ Run comprehensive test suites defined in JSON files.
 - `-server <path>` - Path to LSP server binary (default: `../kickass_ls`)
 - `-output <file>` - Save test results as JSON
 - `-verbose` - Show detailed output
+
+---
+
+### Snapshot Mode
+
+Record how a server build answers, to compare it with another build after a refactoring.
+
+```bash
+./kickass_cl -server ./old/kickass_ls -root ../test-cases -snapshot old.json
+./kickass_cl -server ./new/kickass_ls -root ../test-cases -snapshot new.json
+cmp old.json new.json
+```
+
+The client opens every `.asm` file below `-root` and sends hover, completion, definition and references (with and without the declaration) at the start of every token and at the end of every line, plus document symbols, semantic tokens, formatting and range formatting. It also records the diagnostics after opening, changing and closing each file, and the `initialize` result. `-args` passes extra arguments to the server, e.g. `-args "--config-dir ./data"`.
+
+Arrays are sorted before they are written, because the server builds several lists from Go maps and their order is not stable. Answers longer than 1 KiB are stored as a SHA-256 hash with their length.
 
 ---
 
