@@ -1724,6 +1724,32 @@ func getBuiltinConstantDescription(constant string) string {
 	return ""
 }
 
+// sortedByNumber returns the keys of a bit field or value table ordered by the
+// number they start with: "0x02" before "0x0A", "0-3" before "7". Ranging over
+// the map directly gives a different order on every call.
+func sortedByNumber(m map[string]string) []string {
+	number := func(key string) int64 {
+		lead := strings.SplitN(key, "-", 2)[0]
+		n, err := strconv.ParseInt(strings.TrimSpace(lead), 0, 64)
+		if err != nil {
+			return -1
+		}
+		return n
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		ni, nj := number(keys[i]), number(keys[j])
+		if ni != nj {
+			return ni < nj
+		}
+		return keys[i] < keys[j]
+	})
+	return keys
+}
+
 // getMemoryAddressDescription provides hover information for C64 memory addresses
 func getMemoryAddressDescription(word string) string {
 	// Debug: Log what word we're checking
@@ -1761,8 +1787,8 @@ func getMemoryAddressDescription(word string) string {
 		// Bit fields
 		if len(region.BitFields) > 0 {
 			builder.WriteString("**Bit Fields:**\n")
-			for bits, desc := range region.BitFields {
-				builder.WriteString(fmt.Sprintf("- **Bits %s:** %s\n", bits, desc))
+			for _, bits := range sortedByNumber(region.BitFields) {
+				builder.WriteString(fmt.Sprintf("- **Bits %s:** %s\n", bits, region.BitFields[bits]))
 			}
 			builder.WriteString("\n")
 		}
@@ -1771,12 +1797,12 @@ func getMemoryAddressDescription(word string) string {
 		if len(region.Values) > 0 {
 			builder.WriteString("**Values:**\n")
 			count := 0
-			for value, desc := range region.Values {
+			for _, value := range sortedByNumber(region.Values) {
 				if count >= 8 { // Limit to first 8 values for brevity
 					builder.WriteString("- ...\n")
 					break
 				}
-				builder.WriteString(fmt.Sprintf("- **%s:** %s\n", value, desc))
+				builder.WriteString(fmt.Sprintf("- **%s:** %s\n", value, region.Values[value]))
 				count++
 			}
 			builder.WriteString("\n")
@@ -2455,8 +2481,8 @@ func generateCompletions(symbolTree *Scope, lineNum int, contextType CompletionC
 
 				if len(region.BitFields) > 0 {
 					documentation += "\n\n**Bit Fields:**"
-					for bits, desc := range region.BitFields {
-						documentation += fmt.Sprintf("\n- **Bits %s:** %s", bits, desc)
+					for _, bits := range sortedByNumber(region.BitFields) {
+						documentation += fmt.Sprintf("\n- **Bits %s:** %s", bits, region.BitFields[bits])
 					}
 				}
 
