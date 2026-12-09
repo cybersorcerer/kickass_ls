@@ -30,20 +30,27 @@ type MacroDefinition struct {
 	UsageCount  int
 }
 
-// MemoryMap represents C64/6502 memory layout for assembler context
+// MemoryMap represents the C64 memory layout for assembler context. The ranges
+// come from the areas section of c64memory.json.
 type MemoryMap struct {
-	ZeroPage     Range64 // $0000-$00FF - Fast access (RAM)
-	Stack        Range64 // $0100-$01FF - Stack area (RAM)
-	CartridgeLow Range64 // $8000-$9FFF - Cartridge ROM (when present)
-	BasicROM     Range64 // $A000-$BFFF - BASIC ROM (switchable)
-	IO           Range64 // $D000-$DFFF - I/O registers + Character ROM
-	KernalROM    Range64 // $E000-$FFFF - KERNAL ROM
+	Stack     Range64
+	IO        Range64
+	KernalROM Range64
 }
 
 // Range64 represents a memory address range
 type Range64 struct {
 	Start int64
 	End   int64
+}
+
+// noRange contains no address. It stands in for an area c64memory.json does
+// not define, so the check that relies on it never fires.
+var noRange = Range64{Start: 0, End: -1}
+
+// Contains reports whether addr lies in the range.
+func (r Range64) Contains(addr int64) bool {
+	return addr >= r.Start && addr <= r.End
 }
 
 // CPUFlags represents 6502 processor flags state
@@ -202,21 +209,21 @@ func (ctx *AnalysisContext) getAllMultiLabelInstances(label string) ([]*Symbol, 
 	return nil, false
 }
 
-// NewC64MemoryMap creates the standard C64 memory map for assembler context
+// NewC64MemoryMap creates the C64 memory map from the areas of c64memory.json.
 func NewC64MemoryMap() *MemoryMap {
-	return &MemoryMap{
-		ZeroPage:     Range64{Start: 0x0000, End: 0x00FF},
-		Stack:        Range64{Start: 0x0100, End: 0x01FF},
-		CartridgeLow: Range64{Start: 0x8000, End: 0x9FFF},
-		BasicROM:     Range64{Start: 0xA000, End: 0xBFFF},
-		IO:           Range64{Start: 0xD000, End: 0xDFFF},
-		KernalROM:    Range64{Start: 0xE000, End: 0xFFFF},
+	area := func(name string) Range64 {
+		if ctx := GetProcessorContext(); ctx != nil {
+			if r, ok := ctx.MemoryAreas[name]; ok {
+				return r
+			}
+		}
+		return noRange
 	}
-}
-
-// IsZeroPage checks if an address is in zero page
-func (mm *MemoryMap) IsZeroPage(addr int64) bool {
-	return addr >= mm.ZeroPage.Start && addr <= mm.ZeroPage.End
+	return &MemoryMap{
+		Stack:     area("stack"),
+		IO:        area("io"),
+		KernalROM: area("kernalRom"),
+	}
 }
 
 // IsROMArea checks if an address is in ROM for assembler context
@@ -226,12 +233,31 @@ func (mm *MemoryMap) IsROMArea(addr int64) bool {
 	// - CartridgeLow: Usually not present during development
 	// - BasicROM: Often switched out for assembler programs
 	// - KernalROM: Always ROM, cannot be switched easily
-	return (addr >= mm.KernalROM.Start && addr <= mm.KernalROM.End)
+	return mm.KernalROM.Contains(addr)
 }
 
 // IsIOArea checks if an address is in I/O space
 func (mm *MemoryMap) IsIOArea(addr int64) bool {
-	return addr >= mm.IO.Start && addr <= mm.IO.End
+	return mm.IO.Contains(addr)
+}
+
+// IsStackArea checks if an address is in the processor stack
+func (mm *MemoryMap) IsStackArea(addr int64) bool {
+	return mm.Stack.Contains(addr)
+}
+
+// exactMemoryRegion returns the c64memory.json entry starting at addr, or nil.
+// Addresses inside a larger region do not count: they are not what the entry
+// names.
+func exactMemoryRegion(addr int64) *MemoryRegion {
+	ctx := GetProcessorContext()
+	if ctx == nil || addr < 0 || addr > 0xFFFF {
+		return nil
+	}
+	if region := ctx.GetMemoryRegion(uint16(addr)); region != nil && int64(region.Address) == addr {
+		return region
+	}
+	return nil
 }
 
 // SemanticAnalyzer performs semantic analysis on the AST, after the initial scope has been built.
@@ -1826,21 +1852,10 @@ func (a *SemanticAnalyzer) checkMagicNumbers(expr Expression, token Token) {
 		return
 	}
 	if literal, ok := expr.(*IntegerLiteral); ok {
-		// Common C64/6502 addresses and values that might be magic numbers
-		magicNumbers := map[int64]string{
-			0xD020: "Border color register",
-			0xD021: "Background color register",
-			0x0314: "IRQ vector (low byte)",
-			0x0315: "IRQ vector (high byte)",
-			0xFFFC: "Reset vector (low byte)",
-			0xFFFD: "Reset vector (high byte)",
-			64738:  "$FCEA - Kernel routine",
-		}
-
 		if literal.Value > 255 && literal.Value < 65536 {
-			// Check if this looks like an address that should be a constant
-			if desc, isMagic := magicNumbers[literal.Value]; isMagic {
-				a.addHint(token, "Consider defining constant for %s ($%04X)", desc, literal.Value)
+			// An address c64memory.json names should be a constant
+			if region := exactMemoryRegion(literal.Value); region != nil {
+				a.addHint(token, "Consider defining constant for %s ($%04X)", region.Name, literal.Value)
 			} else if literal.Value > 0x8000 {
 				// High memory addresses should probably be constants
 				a.addHint(token, "Consider defining constant for address $%04X", literal.Value)
@@ -1972,9 +1987,8 @@ func (a *SemanticAnalyzer) analyzeMemoryAccess(addr int64, isWrite bool, token T
 	}
 
 	if a.context.MemoryMap.IsIOArea(addr) && config.MemoryLayoutAnalysis.ShowIOAccess {
-		addrKey := fmt.Sprintf("0x%04X", addr)
 		displayAddr := fmt.Sprintf("$%04X", addr)
-		if region, ok := c64MemoryMap.MemoryMap.Regions[addrKey]; ok {
+		if region := exactMemoryRegion(addr); region != nil {
 			a.addInfo(token, "%s (%s): %s", displayAddr, region.Name, region.Description)
 		} else {
 			a.addInfo(token, "I/O register access: %s", displayAddr)
@@ -1982,7 +1996,7 @@ func (a *SemanticAnalyzer) analyzeMemoryAccess(addr int64, isWrite bool, token T
 	}
 
 	// Check for stack area usage
-	if addr >= 0x0100 && addr <= 0x01FF && config.MemoryLayoutAnalysis.ShowStackWarnings {
+	if a.context.MemoryMap.IsStackArea(addr) && config.MemoryLayoutAnalysis.ShowStackWarnings {
 		if isWrite {
 			a.addWarning(token, "Writing to stack area $%04X - may corrupt stack", addr)
 		} else {

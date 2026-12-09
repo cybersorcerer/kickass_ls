@@ -76,6 +76,9 @@ type ProcessorContext struct {
 	// C64 memory regions from c64memory.json
 	MemoryRegions []*MemoryRegion          `json:"memory_regions"`
 	MemoryMap     map[uint16]*MemoryRegion `json:"memory_map"` // For fast address lookups
+	// MemoryAreas holds the named address ranges ("io", "stack", "kernalRom")
+	// the memory access checks rely on.
+	MemoryAreas map[string]Range64 `json:"memory_areas"`
 
 	// Cached lookups for performance
 	AllMnemonics   map[string]*EnhancedMnemonicInfo `json:"-"` // Combined mnemonics cache
@@ -262,6 +265,7 @@ func LoadProcessorContext(mnemonicPath, kickassPath, c64MemoryPath string) error
 		Functions:              make(map[string]*FunctionInfo),
 		Constants:              make(map[string]*ConstantInfo),
 		MemoryMap:              make(map[uint16]*MemoryRegion),
+		MemoryAreas:            make(map[string]Range64),
 		AllMnemonics:           make(map[string]*EnhancedMnemonicInfo),
 	}
 

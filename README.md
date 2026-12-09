@@ -10,6 +10,11 @@ Made with love for the retro computing community.
 
 ## Changelog
 
+### Unreleased
+
+- The I/O, stack and KERNAL ROM ranges behind the memory layout checks moved from the code into a new `areas` section of `c64memory.json`. A `c64memory.json` without it switches those checks off and says so in the log
+- The magic number hint names any address `c64memory.json` lists, e.g. `$D011` → "VIC Control Register 1", instead of a fixed table of seven addresses in the code. That table gave `$FCE2` (64738, the reset entry) the wrong address `$FCEA`
+
 ### v1.1.1
 
 - Go to definition on a symbol from an imported file jumped to that line in the **current** file instead of the file the symbol is declared in. The position was right, the document was not
@@ -548,9 +553,10 @@ All settings are organized under the `kickass_ls` namespace:
 - **memoryLayoutAnalysis.showStackWarnings** (boolean, default: `true`)
 - **memoryLayoutAnalysis.showROMWriteWarnings** (boolean, default: `true`)
   - Analyzes memory access patterns
-  - Warns about writes to ROM areas ($A000-$BFFF, $E000-$FFFF)
+  - Warns about writes to the KERNAL ROM ($E000-$FFFF)
   - Detects stack issues ($0100-$01FF)
   - Highlights I/O register access ($D000-$DFFF)
+  - The ranges come from the `areas` section of `c64memory.json`
 
 #### Code Quality Features
 
@@ -560,8 +566,8 @@ All settings are organized under the `kickass_ls` namespace:
 - **magicNumberDetection.showHints** (boolean, default: `true`)
 - **magicNumberDetection.c64Addresses** (boolean, default: `true`)
   - Detects hardcoded numbers that should be named constants
-  - Recognizes common C64 addresses ($D020, $D021, etc.)
-  - Example: `STA $D020` → Hint: "Consider using constant: BORDER_COLOR"
+  - Names every address listed in `c64memory.json`
+  - Example: `STA $D020` → Hint: "Consider defining constant for Border Color Register ($D020)"
 
 ##### Dead Code Detection
 
@@ -750,6 +756,7 @@ C64 memory map with hardware registers:
 - Color RAM ($D800-$DBE7)
 - Kernal ROM addresses
 - Hardware-specific tips and warnings
+- The `areas` used by the memory layout checks: `io`, `stack` and `kernalRom`, each with a `start` and `end` address
 
 These files are the single source of truth for the language server. Custom configurations can be added by editing these files.
 

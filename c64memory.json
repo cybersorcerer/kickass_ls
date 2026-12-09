@@ -2,6 +2,11 @@
   "memoryMap": {
     "version": "2.0",
     "source": "https://sta.c64.org/cbm64mem.html",
+    "areas": {
+      "io": { "start": "0xD000", "end": "0xDFFF" },
+      "stack": { "start": "0x0100", "end": "0x01FF" },
+      "kernalRom": { "start": "0xE000", "end": "0xFFFF" }
+    },
     "regions": {
       "0x0000": {
         "name": "Processor Port Direction Register",

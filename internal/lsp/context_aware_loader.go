@@ -127,14 +127,33 @@ func (ctx *ProcessorContext) loadC64Memory(path string) error {
 
 	var memoryData struct {
 		MemoryMap struct {
-			Version string                     `json:"version"`
-			Source  string                     `json:"source"`
+			Version string `json:"version"`
+			Source  string `json:"source"`
+			Areas   map[string]struct {
+				Start string `json:"start"`
+				End   string `json:"end"`
+			} `json:"areas"`
 			Regions map[string]json.RawMessage `json:"regions"`
 		} `json:"memoryMap"`
 	}
 
 	if err := json.Unmarshal(data, &memoryData); err != nil {
 		return fmt.Errorf("failed to parse c64memory JSON: %v", err)
+	}
+
+	for name, area := range memoryData.MemoryMap.Areas {
+		start, errStart := parseAddress(area.Start)
+		end, errEnd := parseAddress(area.End)
+		if errStart != nil || errEnd != nil {
+			log.Warn("Failed to parse memory area %s: start %q, end %q", name, area.Start, area.End)
+			continue
+		}
+		ctx.MemoryAreas[name] = Range64{Start: int64(start), End: int64(end)}
+	}
+	for _, name := range []string{"io", "stack", "kernalRom"} {
+		if _, ok := ctx.MemoryAreas[name]; !ok {
+			log.Warn("c64memory.json has no memory area %q, the checks that use it are off", name)
+		}
 	}
 
 	// Parse memory regions
