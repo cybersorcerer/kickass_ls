@@ -79,7 +79,7 @@ function Download-Release {
     Write-Info "Extracting archive..."
     Expand-Archive -Path $zipFile -DestinationPath $tempDir -Force
 
-    return Join-Path $tempDir "kickass_ls-$Version-$platform"
+    return $tempDir.FullName
 }
 
 # Install binary and configuration files
@@ -183,7 +183,7 @@ function Main {
     Test-Installation
 
     # Cleanup
-    Remove-Item -Recurse -Force (Split-Path $extractDir -Parent)
+    Remove-Item -Recurse -Force $extractDir
 
     Write-Host ""
     Write-ColorOutput Green "Installation complete!"

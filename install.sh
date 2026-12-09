@@ -85,7 +85,7 @@ download_release() {
     echo -e "${CYAN}Extracting archive...${RESET}"
     tar -xzf "${TEMP_DIR}/kickass_ls.tar.gz" -C "$TEMP_DIR"
 
-    EXTRACT_DIR="${TEMP_DIR}/kickass_ls-${VERSION}-${PLATFORM}"
+    EXTRACT_DIR="$TEMP_DIR"
 }
 
 # Install binary and configuration files
