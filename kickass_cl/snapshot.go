@@ -86,6 +86,8 @@ func runSnapshot(serverPath string, serverArgs []string, rootPath, outPath strin
 		client.diagMutex.Unlock()
 	}
 
+	record(root, "initialize", 0, 0, client.initializeResult)
+
 	for _, file := range files {
 		content, err := os.ReadFile(file)
 		if err != nil {

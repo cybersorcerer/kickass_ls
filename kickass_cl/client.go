@@ -35,6 +35,10 @@ type LSPClient struct {
 	diagnostics map[string][]Diagnostic
 	diagMutex   sync.RWMutex
 
+	// initializeResult is the server's raw answer to initialize, kept for
+	// snapshots: the typed InitializeResult drops fields it does not know.
+	initializeResult interface{}
+
 	// Shutdown handling
 	shutdown chan bool
 	done     chan bool
@@ -341,6 +345,8 @@ func (c *LSPClient) Initialize(rootPath string) (*InitializeResult, error) {
 	if response.Error != nil {
 		return nil, fmt.Errorf("initialize error: %s", response.Error.Message)
 	}
+
+	c.initializeResult = response.Result
 
 	var result InitializeResult
 	if data, err := json.Marshal(response.Result); err == nil {
