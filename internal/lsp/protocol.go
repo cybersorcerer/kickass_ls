@@ -159,3 +159,18 @@ type WorkspaceCapabilities struct {
 		Supported bool `json:"supported"`
 	} `json:"workspaceFolders"`
 }
+
+type DocumentFormattingParams struct {
+	TextDocument TextDocumentIdentifier `json:"textDocument"`
+}
+
+type DocumentRangeFormattingParams struct {
+	TextDocument TextDocumentIdentifier `json:"textDocument"`
+	// A pointer, so a request without a range is told apart from one for line 0.
+	Range *Range `json:"range"`
+}
+
+type TextEdit struct {
+	Range   Range  `json:"range"`
+	NewText string `json:"newText"`
+}

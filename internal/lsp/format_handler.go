@@ -6,20 +6,11 @@ import (
 	log "c64.nvim/internal/log"
 )
 
-// handleDocumentFormatting handles the textDocument/formatting LSP request
-func handleDocumentFormatting(params map[string]interface{}) []interface{} {
-	// Extract textDocument URI
-	textDocument, ok := params["textDocument"].(map[string]interface{})
-	if !ok {
-		log.Error("Invalid textDocument in formatting request")
-		return nil
-	}
-
-	uri, ok := textDocument["uri"].(string)
-	if !ok {
-		log.Error("Invalid URI in formatting request")
-		return nil
-	}
+// handleDocumentFormatting handles the textDocument/formatting LSP request. It
+// returns nil when the document cannot be formatted, no edits when nothing
+// changes, and otherwise one edit replacing the whole document.
+func handleDocumentFormatting(params DocumentFormattingParams) []TextEdit {
+	uri := params.TextDocument.URI
 
 	// Get document content
 	documentStore.RLock()
@@ -30,10 +21,6 @@ func handleDocumentFormatting(params map[string]interface{}) []interface{} {
 		log.Warn("Document not found for formatting: %s", uri)
 		return nil
 	}
-
-	// Get formatting options from request (optional)
-	// options, _ := params["options"].(map[string]interface{})
-	// We could use these to override config, but for now we use global config
 
 	// Get current formatting config
 	configMutex.RLock()
@@ -47,82 +34,24 @@ func handleDocumentFormatting(params map[string]interface{}) []interface{} {
 		return nil
 	}
 
-	// If no changes, return nil (no edits needed)
 	if formattedText == content {
 		log.Debug("No formatting changes needed for %s", uri)
-		return []interface{}{}
+		return []TextEdit{}
 	}
 
-	// Calculate text edits (replace entire document)
-	lines := countLines(content)
-	textEdit := map[string]interface{}{
-		"range": map[string]interface{}{
-			"start": map[string]interface{}{
-				"line":      0,
-				"character": 0,
-			},
-			"end": map[string]interface{}{
-				"line":      lines,
-				"character": 0,
-			},
-		},
-		"newText": formattedText,
-	}
-
-	log.Debug("Formatting applied to %s: %d lines", uri, lines)
-
-	return []interface{}{textEdit}
+	log.Debug("Formatting applied to %s: %d lines", uri, countLines(content))
+	return []TextEdit{replaceDocument(content, formattedText)}
 }
 
 // handleRangeFormatting handles the textDocument/rangeFormatting LSP request
-func handleRangeFormatting(params map[string]interface{}) []interface{} {
-	// Extract textDocument URI
-	textDocument, ok := params["textDocument"].(map[string]interface{})
-	if !ok {
-		log.Error("Invalid textDocument in range formatting request")
-		return nil
-	}
-
-	uri, ok := textDocument["uri"].(string)
-	if !ok {
-		log.Error("Invalid URI in range formatting request")
-		return nil
-	}
-
-	// Extract range
-	rangeParam, ok := params["range"].(map[string]interface{})
-	if !ok {
+func handleRangeFormatting(params DocumentRangeFormattingParams) []TextEdit {
+	uri := params.TextDocument.URI
+	if params.Range == nil {
 		log.Error("Invalid range in range formatting request")
 		return nil
 	}
-
-	startPos, ok := rangeParam["start"].(map[string]interface{})
-	if !ok {
-		log.Error("Invalid start position in range formatting request")
-		return nil
-	}
-
-	endPos, ok := rangeParam["end"].(map[string]interface{})
-	if !ok {
-		log.Error("Invalid end position in range formatting request")
-		return nil
-	}
-
-	// Checked assertions: this runs on the server's main message loop, so a
-	// malformed request would otherwise panic and take the whole session down.
-	startLineValue, ok := startPos["line"].(float64)
-	if !ok {
-		log.Error("Invalid start line in range formatting request")
-		return nil
-	}
-	endLineValue, ok := endPos["line"].(float64)
-	if !ok {
-		log.Error("Invalid end line in range formatting request")
-		return nil
-	}
-
-	startLine := int(startLineValue)
-	endLine := int(endLineValue)
+	startLine := params.Range.Start.Line
+	endLine := params.Range.End.Line
 
 	// Get document content
 	documentStore.RLock()
@@ -146,31 +75,24 @@ func handleRangeFormatting(params map[string]interface{}) []interface{} {
 		return nil
 	}
 
-	// If no changes, return empty array
 	if formattedText == content {
 		log.Debug("No formatting changes needed for range in %s", uri)
-		return []interface{}{}
-	}
-
-	// Calculate text edits (replace entire document)
-	lines := countLines(content)
-	textEdit := map[string]interface{}{
-		"range": map[string]interface{}{
-			"start": map[string]interface{}{
-				"line":      0,
-				"character": 0,
-			},
-			"end": map[string]interface{}{
-				"line":      lines,
-				"character": 0,
-			},
-		},
-		"newText": formattedText,
+		return []TextEdit{}
 	}
 
 	log.Debug("Range formatting applied to %s: lines %d-%d", uri, startLine, endLine)
+	return []TextEdit{replaceDocument(content, formattedText)}
+}
 
-	return []interface{}{textEdit}
+// replaceDocument is the edit that swaps the whole of content for newText.
+func replaceDocument(content, newText string) TextEdit {
+	return TextEdit{
+		Range: Range{
+			Start: Position{Line: 0, Character: 0},
+			End:   Position{Line: countLines(content), Character: 0},
+		},
+		NewText: newText,
+	}
 }
 
 // countLines counts the number of lines in a text string

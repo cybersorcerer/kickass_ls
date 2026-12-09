@@ -528,7 +528,7 @@ func handleSemanticTokens(msg requestMessage, writer *bufio.Writer) {
 
 func handleFormatting(msg requestMessage, writer *bufio.Writer) {
 	log.Debug("Handling textDocument/formatting request.")
-	var params map[string]interface{}
+	var params DocumentFormattingParams
 	if !decodeParams(msg, &params) {
 		return
 	}
@@ -537,7 +537,7 @@ func handleFormatting(msg requestMessage, writer *bufio.Writer) {
 
 func handleRangeFormattingRequest(msg requestMessage, writer *bufio.Writer) {
 	log.Debug("Handling textDocument/rangeFormatting request.")
-	var params map[string]interface{}
+	var params DocumentRangeFormattingParams
 	if !decodeParams(msg, &params) {
 		return
 	}
