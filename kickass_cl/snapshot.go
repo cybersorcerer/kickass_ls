@@ -120,11 +120,13 @@ func runSnapshot(serverPath string, serverArgs []string, rootPath, outPath strin
 				request(file, "textDocument/hover", line, char, pos)
 				request(file, "textDocument/completion", line, char, pos)
 				request(file, "textDocument/definition", line, char, pos)
-				request(file, "textDocument/references", line, char, map[string]interface{}{
-					"textDocument": doc,
-					"position":     map[string]int{"line": line, "character": char},
-					"context":      map[string]bool{"includeDeclaration": true},
-				})
+				for _, includeDeclaration := range []bool{true, false} {
+					request(file, "textDocument/references", line, char, map[string]interface{}{
+						"textDocument": doc,
+						"position":     map[string]int{"line": line, "character": char},
+						"context":      map[string]bool{"includeDeclaration": includeDeclaration},
+					})
+				}
 			}
 		}
 
