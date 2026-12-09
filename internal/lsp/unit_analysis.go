@@ -78,7 +78,7 @@ func analyzeUnit(uri string) (map[string][]Diagnostic, []string) {
 // it. The scan is synchronous: a document opened right after initialize must
 // already see the import graph, otherwise its translation unit is guessed
 // wrong. Parsing is cheap and maxWorkspaceFiles bounds the work.
-func initWorkspace(params map[string]interface{}) {
+func initWorkspace(params InitializeParams) {
 	root := workspaceRootFrom(params)
 	if root == "" {
 		log.Info("No workspace folder supplied; each document is analysed on its own")
@@ -92,21 +92,14 @@ func initWorkspace(params map[string]interface{}) {
 
 // workspaceRootFrom extracts the project folder from the initialize params,
 // accepting the modern workspaceFolders as well as the older rootUri/rootPath.
-func workspaceRootFrom(params map[string]interface{}) string {
-	if folders, ok := params["workspaceFolders"].([]interface{}); ok && len(folders) > 0 {
-		if first, ok := folders[0].(map[string]interface{}); ok {
-			if uri, ok := first["uri"].(string); ok && uri != "" {
-				return URIToPath(uri)
-			}
-		}
+func workspaceRootFrom(params InitializeParams) string {
+	if len(params.WorkspaceFolders) > 0 && params.WorkspaceFolders[0].URI != "" {
+		return URIToPath(params.WorkspaceFolders[0].URI)
 	}
-	if uri, ok := params["rootUri"].(string); ok && uri != "" {
-		return URIToPath(uri)
+	if params.RootURI != "" {
+		return URIToPath(params.RootURI)
 	}
-	if path, ok := params["rootPath"].(string); ok && path != "" {
-		return path
-	}
-	return ""
+	return params.RootPath
 }
 
 // referencesInUnit collects references from every file of the translation unit

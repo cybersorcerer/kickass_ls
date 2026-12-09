@@ -188,3 +188,13 @@ type CompletionItem struct {
 	TextEdit         *TextEdit          `json:"textEdit,omitempty"`
 	InsertTextFormat int                `json:"insertTextFormat,omitempty"` // 2 = snippet
 }
+
+// InitializeParams holds the parts of the initialize request the server uses:
+// the folder the client opened, in the modern and in the older form.
+type InitializeParams struct {
+	WorkspaceFolders []struct {
+		URI string `json:"uri"`
+	} `json:"workspaceFolders"`
+	RootURI  string `json:"rootUri"`
+	RootPath string `json:"rootPath"`
+}

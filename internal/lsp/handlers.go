@@ -50,7 +50,7 @@ func respond(writer *bufio.Writer, id json.RawMessage, result interface{}) {
 
 func handleInitialize(msg requestMessage, writer *bufio.Writer) {
 	log.Debug("Handling initialize request.")
-	var params map[string]interface{}
+	var params InitializeParams
 	if decodeParams(msg, &params) {
 		initWorkspace(params)
 	}
