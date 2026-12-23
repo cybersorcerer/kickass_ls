@@ -151,7 +151,7 @@ func NewTestRunner() *TestRunner {
 	}
 }
 
-func (tr *TestRunner) RunTestSuite(suitePath string, serverPathOverride string) error {
+func (tr *TestRunner) RunTestSuite(suitePath string, serverPathOverride string, serverArgs ...string) error {
 	// Load test suite
 	suite, err := tr.loadTestSuite(suitePath)
 	if err != nil {
@@ -176,7 +176,7 @@ func (tr *TestRunner) RunTestSuite(suitePath string, serverPathOverride string) 
 		serverPath = filepath.Join(suiteDir, serverPath)
 	}
 
-	tr.client = NewLSPClient(serverPath, suite.Setup.ServerArgs...)
+	tr.client = NewLSPClient(serverPath, append(suite.Setup.ServerArgs, serverArgs...)...)
 
 	// Start server
 	if err := tr.client.Start(); err != nil {

@@ -23,11 +23,9 @@ func main() {
 	)
 	flag.Parse()
 
+	args := strings.Fields(*serverArgs)
+
 	if *snapshot != "" {
-		var args []string
-		if *serverArgs != "" {
-			args = strings.Fields(*serverArgs)
-		}
 		if err := runSnapshot(*serverPath, args, *rootPath, *snapshot); err != nil {
 			fmt.Printf("Snapshot failed: %v\n", err)
 			os.Exit(1)
@@ -36,7 +34,7 @@ func main() {
 	}
 
 	if *interactive {
-		runInteractiveMode(*serverPath, *serverArgs, *rootPath, *verbose)
+		runInteractiveMode(*serverPath, args, *rootPath, *verbose)
 		return
 	}
 
@@ -45,7 +43,7 @@ func main() {
 		filePath := flag.Arg(0)
 		// Special case: if file is "completion-test", run completion test
 		if filePath == "completion-test" {
-			runCompletionTest(*serverPath, *verbose)
+			runCompletionTest(*serverPath, args, *verbose)
 			return
 		}
 		// Special case: if file is "completion-at", run completion at position test
@@ -59,7 +57,7 @@ func main() {
 			var line, char int
 			fmt.Sscanf(flag.Arg(2), "%d", &line)
 			fmt.Sscanf(flag.Arg(3), "%d", &char)
-			runCompletionAtPosition(*serverPath, file, line, char, *verbose)
+			runCompletionAtPosition(*serverPath, args, file, line, char, *verbose)
 			return
 		}
 		// Special case: if file is "semantic-tokens", run semantic tokens test
@@ -75,7 +73,7 @@ func main() {
 			if flag.NArg() >= 3 {
 				fmt.Sscanf(flag.Arg(2), "%d", &line)
 			}
-			runSemanticTokensTest(*serverPath, file, line, *verbose)
+			runSemanticTokensTest(*serverPath, args, file, line, *verbose)
 			return
 		}
 		// Special case: if file is "format", run format test
@@ -86,10 +84,10 @@ func main() {
 				os.Exit(1)
 			}
 			file := flag.Arg(1)
-			runFormatTest(*serverPath, file, *verbose)
+			runFormatTest(*serverPath, args, file, *verbose)
 			return
 		}
-		runQuickTest(*serverPath, filePath, *verbose)
+		runQuickTest(*serverPath, args, filePath, *verbose)
 		return
 	}
 
@@ -110,7 +108,7 @@ func main() {
 
 	// Run test suite
 	runner := NewTestRunner()
-	err := runner.RunTestSuite(*testSuite, *serverPath)
+	err := runner.RunTestSuite(*testSuite, *serverPath, args...)
 
 	// Save results if requested
 	if *outputFile != "" {
@@ -138,12 +136,12 @@ func main() {
 	fmt.Println("All tests passed!")
 }
 
-func runQuickTest(serverPath, filePath string, verbose bool) {
+func runQuickTest(serverPath string, serverArgs []string, filePath string, verbose bool) {
 	fmt.Printf("Testing file: %s\n", filePath)
 	fmt.Println("=====================================")
 
 	// Create client
-	client := NewLSPClient(serverPath)
+	client := NewLSPClient(serverPath, serverArgs...)
 
 	// Start server
 	if err := client.Start(); err != nil {
@@ -217,12 +215,12 @@ func runQuickTest(serverPath, filePath string, verbose bool) {
 	}
 }
 
-func runCompletionTest(serverPath string, verbose bool) {
+func runCompletionTest(serverPath string, serverArgs []string, verbose bool) {
 	fmt.Println("=== Completion Test: Testing '.' character ===")
 	fmt.Println()
 
 	// Create client
-	client := NewLSPClient(serverPath)
+	client := NewLSPClient(serverPath, serverArgs...)
 
 	// Start server
 	if err := client.Start(); err != nil {
@@ -326,7 +324,7 @@ func runCompletionTest(serverPath string, verbose bool) {
 	}
 }
 
-func runCompletionAtPosition(serverPath, filePath string, line, char int, verbose bool) {
+func runCompletionAtPosition(serverPath string, serverArgs []string, filePath string, line, char int, verbose bool) {
 	fmt.Printf("=== Completion Test at Position ===\n")
 	fmt.Printf("File: %s\n", filePath)
 	fmt.Printf("Position: Line %d, Char %d\n\n", line, char)
@@ -339,7 +337,7 @@ func runCompletionAtPosition(serverPath, filePath string, line, char int, verbos
 	}
 
 	// Create client
-	client := NewLSPClient(serverPath)
+	client := NewLSPClient(serverPath, serverArgs...)
 
 	// Start server
 	if err := client.Start(); err != nil {
@@ -389,7 +387,7 @@ func runCompletionAtPosition(serverPath, filePath string, line, char int, verbos
 	}
 }
 
-func runSemanticTokensTest(serverPath, filePath string, detailLine int, verbose bool) {
+func runSemanticTokensTest(serverPath string, serverArgs []string, filePath string, detailLine int, verbose bool) {
 	fmt.Printf("=== Semantic Tokens Test ===\n")
 	fmt.Printf("File: %s\n\n", filePath)
 
@@ -401,7 +399,7 @@ func runSemanticTokensTest(serverPath, filePath string, detailLine int, verbose 
 	}
 
 	// Create client
-	client := NewLSPClient(serverPath)
+	client := NewLSPClient(serverPath, serverArgs...)
 
 	// Start server
 	if err := client.Start(); err != nil {
@@ -461,7 +459,7 @@ func runSemanticTokensTest(serverPath, filePath string, detailLine int, verbose 
 	}
 }
 
-func runFormatTest(serverPath, filePath string, verbose bool) {
+func runFormatTest(serverPath string, serverArgs []string, filePath string, verbose bool) {
 	fmt.Printf("=== Document Formatting Test ===\n")
 	fmt.Printf("File: %s\n\n", filePath)
 
@@ -477,7 +475,7 @@ func runFormatTest(serverPath, filePath string, verbose bool) {
 	fmt.Println()
 
 	// Create client
-	client := NewLSPClient(serverPath)
+	client := NewLSPClient(serverPath, serverArgs...)
 
 	// Start server
 	if err := client.Start(); err != nil {
@@ -543,12 +541,12 @@ func runFormatTest(serverPath, filePath string, verbose bool) {
 	}
 }
 
-func runInteractiveMode(serverPath, serverArgs, rootPath string, verbose bool) {
+func runInteractiveMode(serverPath string, serverArgs []string, rootPath string, verbose bool) {
 	fmt.Println("LSP Test Client - Interactive Mode")
 	fmt.Println("==================================")
 
 	// Create a simple test client
-	client := NewLSPClient(serverPath)
+	client := NewLSPClient(serverPath, serverArgs...)
 
 	// Start server
 	if err := client.Start(); err != nil {
