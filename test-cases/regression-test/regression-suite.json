@@ -542,6 +542,92 @@
           { "message": "Unreachable" }
         ]
       }
+    },
+    {
+      "name": "UTF-16 - Hover",
+      "description": "Positions count UTF-16 code units: the first character of FARBE",
+      "type": "hover",
+      "input": {
+        "file": "13-non-ascii.asm",
+        "line": 3,
+        "character": 22
+      },
+      "expected": {
+        "hoverContent": "FARBE"
+      }
+    },
+    {
+      "name": "UTF-16 - References",
+      "description": "A reference behind umlauts and an emoji is reported in UTF-16 code units",
+      "type": "references",
+      "input": {
+        "file": "13-non-ascii.asm",
+        "line": 1,
+        "character": 8
+      },
+      "expected": {
+        "locations": [
+          {
+            "file": "13-non-ascii.asm",
+            "line": 1,
+            "character": 7
+          },
+          {
+            "file": "13-non-ascii.asm",
+            "line": 3,
+            "character": 22
+          }
+        ]
+      }
+    },
+    {
+      "name": "UTF-16 - Diagnostics",
+      "description": "A diagnostic behind umlauts is reported in UTF-16 code units",
+      "type": "diagnostics",
+      "input": {
+        "file": "13-non-ascii.asm"
+      },
+      "expected": {
+        "maxErrors": 1,
+        "diagnostics": [
+          {
+            "line": 4,
+            "column": 14,
+            "severity": 1,
+            "message": "Unknown directive '.foo'"
+          }
+        ]
+      }
+    },
+    {
+      "name": "UTF-16 - Semantic Tokens",
+      "description": "Token start and length count UTF-16 code units",
+      "type": "semanticTokens",
+      "input": {
+        "file": "13-non-ascii.asm"
+      },
+      "expected": {
+        "semanticTokens": [
+          {
+            "line": 3,
+            "startChar": 4,
+            "length": 12,
+            "tokenType": "comment"
+          },
+          {
+            "line": 3,
+            "startChar": 17,
+            "length": 3,
+            "tokenType": "mnemonic"
+          },
+          {
+            "line": 3,
+            "startChar": 22,
+            "length": 5,
+            "tokenType": "variable"
+          }
+        ]
+      }
     }
   ]
 }

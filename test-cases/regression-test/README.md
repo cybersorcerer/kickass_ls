@@ -37,8 +37,9 @@ This regression test suite ensures that **all working features from v0.9.6** con
 | 10 | `10-illegal-opcodes.asm` | Illegal opcode recognition | 40 | ✅ 18+ warnings |
 | 11 | `11-usage-in-data.asm` | Symbol usage in data directives, strings with `//` and `;` | 14 | ✅ 1 warning |
 | 12 | `12-program-counter.asm` | `* =` after constants, jumps and data | 14 | ✅ 0 errors |
+| 13 | `13-non-ascii.asm` | Positions behind umlauts and emoji | 6 | ✅ 1 error |
 
-**Total:** 12 test files, 553 lines of test code
+**Total:** 13 test files, 559 lines of test code
 
 ---
 
