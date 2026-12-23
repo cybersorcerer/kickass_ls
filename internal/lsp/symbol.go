@@ -199,8 +199,10 @@ func (s *Scope) FindAllReferences(symbolName, documentText, uri string) []Locati
 	// Normalize the symbol name
 	normalizedName := normalizeLabel(symbolName)
 
-	// Split document into lines for searching
-	lines := strings.Split(documentText, "\n")
+	// Split document into lines for searching. A name in a comment or in a
+	// string is no reference.
+	code, _ := blankComments(documentText, true)
+	lines := strings.Split(code, "\n")
 
 	// Search through all lines
 	for lineNum, line := range lines {
@@ -219,9 +221,6 @@ func findReferencesInLine(line string, lineNum int, symbolName, uri string) []Lo
 	lowerLine := strings.ToLower(line)
 	lowerSymbol := strings.ToLower(symbolName)
 
-	// Find comment positions to exclude them from search
-	commentStart := findCommentStart(line)
-
 	// Find all occurrences
 	searchIndex := 0
 	for {
@@ -231,12 +230,6 @@ func findReferencesInLine(line string, lineNum int, symbolName, uri string) []Lo
 		}
 
 		actualIndex := searchIndex + index
-
-		// Skip if this occurrence is in a comment
-		if commentStart != -1 && actualIndex >= commentStart {
-			searchIndex = actualIndex + 1
-			continue
-		}
 
 		// Check if this is a complete word (not part of another identifier)
 		if isCompleteWord(line, actualIndex, len(symbolName)) {
@@ -332,4 +325,69 @@ func findCommentStart(line string) int {
 	}
 
 	return -1
+}
+
+// blankComments replaces every comment of text with blanks, and with literals
+// set the strings as well. Line breaks stay, so all positions remain valid. The
+// second result tells whether text ends inside a comment.
+func blankComments(text string, literals bool) (string, bool) {
+	out := []byte(text)
+	var quote byte                // open string, 0 outside
+	line, block := false, false   // inside a // or ; comment, inside a block comment
+	depth := 0                    // a ; in parentheses separates the parts of .for
+	blank := func(from, to int) { // bytes, a line break is never blanked
+		for i := from; i < to; i++ {
+			out[i] = ' '
+		}
+	}
+
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		next := byte(0)
+		if i+1 < len(text) {
+			next = text[i+1]
+		}
+		switch {
+		case c == '\n':
+			quote, line, depth = 0, false, 0
+		case block:
+			blank(i, i+1)
+			if c == '*' && next == '/' {
+				blank(i+1, i+2)
+				block = false
+				i++
+			}
+		case line:
+			blank(i, i+1)
+		case quote != 0:
+			if literals {
+				blank(i, i+1)
+			}
+			if c == '\\' && next != 0 && next != '\n' {
+				if literals {
+					blank(i+1, i+2)
+				}
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+			if literals {
+				blank(i, i+1)
+			}
+		case c == '/' && next == '*':
+			blank(i, i+2)
+			block = true
+			i++
+		case c == '/' && next == '/', c == ';' && depth == 0:
+			blank(i, i+1)
+			line = true
+		case c == '(':
+			depth++
+		case c == ')' && depth > 0:
+			depth--
+		}
+	}
+	return string(out), line || block
 }

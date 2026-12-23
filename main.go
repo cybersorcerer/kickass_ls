@@ -28,7 +28,7 @@ func main() {
 	showVersion := flag.Bool("version", false, "Show version information")
 	showVersionShort := flag.Bool("v", false, "Show version information (short)")
 	debug := flag.Bool("debug", false, "Enable debug logging")
-	warnUnused := flag.Bool("warn-unused-labels", false, "Enable warnings for unused labels")
+	warnUnused := flag.Bool("warn-unused-labels", true, "Warn about unused labels, constants and variables")
 	testFile := flag.String("test", "", "Test mode: analyze file and output diagnostics")
 	testCompletion := flag.String("test-completion", "", "Test completion at file:line:char")
 	testHover := flag.String("test-hover", "", "Test hover at file:line:char")

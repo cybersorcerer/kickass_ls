@@ -36,21 +36,27 @@ func clientColumn(t *testing.T, line int, word string) int {
 
 func openPositionSource(t *testing.T) map[string][]Diagnostic {
 	t.Helper()
+	return openDocument(t, positionURI, positionSource)
+}
+
+// openDocument opens a document for the length of the test and analyses it.
+func openDocument(t *testing.T, uri, text string) map[string][]Diagnostic {
+	t.Helper()
 	documentStore.Lock()
-	documentStore.documents[positionURI] = positionSource
+	documentStore.documents[uri] = text
 	documentStore.Unlock()
-	workspace.Invalidate(positionURI)
+	workspace.Invalidate(uri)
 	t.Cleanup(func() {
 		documentStore.Lock()
-		delete(documentStore.documents, positionURI)
+		delete(documentStore.documents, uri)
 		documentStore.Unlock()
 		symbolStore.Lock()
-		delete(symbolStore.trees, positionURI)
-		delete(symbolStore.contexts, positionURI)
+		delete(symbolStore.trees, uri)
+		delete(symbolStore.contexts, uri)
 		symbolStore.Unlock()
-		workspace.Invalidate(positionURI)
+		workspace.Invalidate(uri)
 	})
-	byDocument, _ := analyzeUnit(positionURI)
+	byDocument, _ := analyzeUnit(uri)
 	return byDocument
 }
 

@@ -336,11 +336,12 @@ func handleCompletion(msg requestMessage, writer *bufio.Writer) {
 
 		if docFound && treeFound {
 			lines := strings.Split(text, "\n")
-			if lineNum < len(lines) {
-				lineContent := lines[lineNum]
+			if lineNum < len(lines) && !insideComment(lines, lineNum, charNum) {
+				code, _ := blankComments(text, false)
+				lineContent := strings.Split(code, "\n")[lineNum]
 				contextType, wordToComplete := getCompletionContext(lineContent, charNum)
 				log.Debug("Completion context: contextType=%v, wordToComplete='%s'", contextType, wordToComplete)
-				completionItems = generateCompletions(symbolTree, lineNum, contextType, wordToComplete, lineContent, charNum, text)
+				completionItems = generateCompletions(symbolTree, lineNum, contextType, wordToComplete, lineContent, charNum, code)
 				for _, item := range completionItems {
 					if item.TextEdit != nil {
 						item.TextEdit.Range.Start = positionToClient(lines, item.TextEdit.Range.Start)
@@ -352,6 +353,19 @@ func handleCompletion(msg requestMessage, writer *bufio.Writer) {
 	}
 
 	respond(writer, msg.ID, CompletionList{IsIncomplete: false, Items: completionItems})
+}
+
+// insideComment tells whether a position lies inside a comment, which may have
+// been opened on an earlier line.
+func insideComment(lines []string, lineNum, charNum int) bool {
+	line := lines[lineNum]
+	end := min(charNum, len(line))
+	if end > 0 && end < len(line) && line[end-1] == '/' && (line[end] == '/' || line[end] == '*') {
+		end++ // between the two characters that open the comment
+	}
+	before := strings.Join(lines[:lineNum], "\n") + "\n" + line[:end]
+	_, inside := blankComments(before, false)
+	return inside
 }
 
 func handleDefinition(msg requestMessage, writer *bufio.Writer) {
@@ -484,7 +498,8 @@ func multiLabelReferences(uri, token string, lines []string) []Location {
 
 	// Search for all references in the document
 	locations := []Location{}
-	for lineIdx, line := range lines {
+	code, _ := blankComments(strings.Join(lines, "\n"), true)
+	for lineIdx, line := range strings.Split(code, "\n") {
 		searchPatterns := []string{
 			"!" + labelName + "+", // Forward reference
 			"!" + labelName + "-", // Backward reference

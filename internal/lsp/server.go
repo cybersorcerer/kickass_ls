@@ -108,7 +108,6 @@ var c64MemoryMap C64MemoryMap
 var kickassDirectives []KickassDirective
 var builtinFunctions []BuiltinFunction
 var builtinConstants []BuiltinConstant
-var warnUnusedLabelsEnabled bool
 
 // LSPConfiguration holds all configurable LSP settings
 type LSPConfiguration struct {
@@ -607,8 +606,12 @@ func resolveConfigDir() (string, error) {
 	return filepath.Join(homeDir, ".config", "kickass_ls"), nil
 }
 
+// SetWarnUnusedLabels sets the default for the warnings about unused symbols.
+// A client that configures warnUnusedLabels overrides it.
 func SetWarnUnusedLabels(enabled bool) {
-	warnUnusedLabelsEnabled = enabled
+	configMutex.Lock()
+	lspConfig.WarnUnusedLabels = enabled
+	configMutex.Unlock()
 }
 
 // serverVersion is what the server reports in the initialize result. It is set
@@ -2393,7 +2396,7 @@ func getCompletionContext(line string, char int) (CompletionContextType, string)
 	log.Debug("Context: '%s'", context)
 
 	// Check if cursor is inside a comment - if so, no completions should be offered
-	if findCommentStart(context) != -1 {
+	if _, inside := blankComments(context, false); inside {
 		log.Debug("Cursor is inside a comment, no completions offered")
 		return ContextComment, ""
 	}

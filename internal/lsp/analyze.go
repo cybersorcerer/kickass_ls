@@ -315,10 +315,6 @@ func (a *SemanticAnalyzer) Analyze(program *Program) []Diagnostic {
 	// Pass 1: Address calculation and label collection
 	a.pass1AddressCalculation(program.Statements)
 
-	// Workaround: Token-level analysis for .byte/.word range validation
-	// This bypasses the parser issue where comma-separated data directives don't create AST nodes
-	a.performTokenLevelRangeValidation()
-
 	// Pass 2: Forward reference resolution
 	a.pass2ForwardReferenceResolution()
 
@@ -570,17 +566,6 @@ func (a *SemanticAnalyzer) walkStatement(stmt Statement, currentScope *Scope) {
 func (a *SemanticAnalyzer) walkExpression(expr Expression, currentScope *Scope) {
 	switch node := expr.(type) {
 	case *Identifier:
-		// Check if the identifier is in a comment before counting it as a usage.
-		lineNum := node.Token.Line - 1
-		lines := a.documentLines[node.Token.File]
-		if lineNum >= 0 && lineNum < len(lines) {
-			line := lines[lineNum]
-			commentStart := findCommentStart(line)
-			if commentStart != -1 && (node.Token.Column-1) >= commentStart {
-				return // It's in a comment, so don't process it.
-			}
-		}
-
 		if symbol, found := currentScope.FindSymbol(node.Value); found {
 			symbol.UsageCount++
 		}
@@ -1385,8 +1370,8 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 	case ".byte", ".byt":
 		// One byte per value in the list
 		log.Debug("processDirective .byte: node.Value type=%T, value=%+v", node.Value, node.Value)
-		if node.Value != nil {
-			a.checkRangeValidation(node.Value, "byte", 0, 255, node.Token)
+		if !isPass1 {
+			a.checkDataValues(node.Value, "byte", -128, 255)
 		}
 		// Update PC only in Pass 1 and not inside templates
 		if isPass1 && !a.inMacroOrFunction {
@@ -1395,8 +1380,8 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 	case ".word", ".wo":
 		// Two bytes per value in the list
 		log.Debug("processDirective .word: node.Value type=%T, value=%+v", node.Value, node.Value)
-		if node.Value != nil {
-			a.checkRangeValidation(node.Value, "word", 0, 65535, node.Token)
+		if !isPass1 {
+			a.checkDataValues(node.Value, "word", -32768, 65535)
 		}
 		// Update PC only in Pass 1 and not inside templates
 		if isPass1 && !a.inMacroOrFunction {
@@ -2202,163 +2187,33 @@ func (a *SemanticAnalyzer) validateDataValues(expr Expression, dataType string, 
 	}
 }
 
-// checkRangeValidation validates that values are within specified ranges for directives
-func (a *SemanticAnalyzer) checkRangeValidation(expr Expression, dataType string, minVal, maxVal int64, token Token) {
-	if expr == nil {
-		log.Debug("checkRangeValidation: expr is nil")
+// checkDataValues warns about every number in the list of a data directive that
+// fits neither the signed nor the unsigned range.
+func (a *SemanticAnalyzer) checkDataValues(list Expression, dataType string, minVal, maxVal int64) {
+	array, ok := list.(*ArrayExpression)
+	if !ok {
 		return
 	}
-
-	value, ok := a.evaluateExpression(expr)
-	log.Debug("checkRangeValidation: dataType=%s, value=%d, range=%d-%d", dataType, value, minVal, maxVal)
-	if ok && (value < minVal || value > maxVal) {
-		log.Debug("checkRangeValidation: ADDING WARNING for value %d out of range", value)
-		a.addWarning(token, "Value $%X out of %s range ($%X-$%X)", value, dataType, minVal, maxVal)
-	}
-}
-
-// performTokenLevelRangeValidation is a workaround for the parser issue where
-// .byte and .word directives with comma-separated values don't create DirectiveStatements.
-// This function analyzes the source text directly to find and validate these directives.
-func (a *SemanticAnalyzer) performTokenLevelRangeValidation() {
-	if len(a.documentLines) == 0 {
-		log.Debug("performTokenLevelRangeValidation: no source text available")
-		return
-	}
-
-	log.Debug("performTokenLevelRangeValidation: starting token-level analysis")
-
-	for uri, lines := range a.documentLines {
-		a.validateDataLinesOf(uri, lines)
-	}
-}
-
-// validateDataLinesOf runs the token level range check over one document.
-func (a *SemanticAnalyzer) validateDataLinesOf(uri string, lines []string) {
-	for lineNum, line := range lines {
-		line = strings.TrimSpace(line)
-
-		// Skip empty lines and comments
-		if line == "" || strings.HasPrefix(line, "//") || strings.HasPrefix(line, ";") {
-			continue
-		}
-
-		// Check for .byte directives
-		if strings.HasPrefix(strings.ToLower(line), ".byte") {
-			a.validateTokenLevelDataDirective(line, lineNum, uri, "byte", 0, 255)
-		}
-
-		// Check for .word directives
-		if strings.HasPrefix(strings.ToLower(line), ".word") {
-			a.validateTokenLevelDataDirective(line, lineNum, uri, "word", 0, 65535)
+	for _, element := range array.Elements {
+		value, token, ok := literalNumber(element)
+		if ok && (value < minVal || value > maxVal) {
+			a.addWarning(token, "Value %d out of %s range (%d to +%d or 0 to %d)", value, dataType, minVal, -minVal-1, maxVal)
 		}
 	}
 }
 
-// validateTokenLevelDataDirective validates range for a single .byte or .word line
-func (a *SemanticAnalyzer) validateTokenLevelDataDirective(line string, lineNum int, uri string, dataType string, minVal, maxVal int64) {
-	log.Debug("validateTokenLevelDataDirective: processing %s line %d: %s", dataType, lineNum+1, line)
-
-	// Extract the values part after the directive
-	parts := strings.SplitN(line, " ", 2)
-	if len(parts) < 2 {
-		return // No values
-	}
-
-	valuesStr := strings.TrimSpace(parts[1])
-
-	// Remove comment part if present
-	if commentIdx := strings.Index(valuesStr, "//"); commentIdx != -1 {
-		valuesStr = strings.TrimSpace(valuesStr[:commentIdx])
-	}
-	if commentIdx := strings.Index(valuesStr, ";"); commentIdx != -1 {
-		valuesStr = strings.TrimSpace(valuesStr[:commentIdx])
-	}
-
-	// Split by comma to get individual values
-	values := strings.Split(valuesStr, ",")
-
-	for _, valueStr := range values {
-		valueStr = strings.TrimSpace(valueStr)
-		if valueStr == "" {
-			continue
-		}
-
-		log.Debug("validateTokenLevelDataDirective: checking value '%s' in %s directive", valueStr, dataType)
-
-		// Parse the value
-		value, parsed := a.parseTokenLevelValue(valueStr)
-		if !parsed {
-			log.Debug("validateTokenLevelDataDirective: could not parse value '%s'", valueStr)
-			continue
-		}
-
-		// Check range - for bytes and words, accept both signed and unsigned ranges
-		inRange := false
-		if dataType == "byte" {
-			// Accept signed (-128 to +127) OR unsigned (0 to 255)
-			inRange = (value >= -128 && value <= 127) || (value >= 0 && value <= 255)
-		} else if dataType == "word" {
-			// Accept signed (-32768 to +32767) OR unsigned (0 to 65535)
-			inRange = (value >= -32768 && value <= 32767) || (value >= 0 && value <= 65535)
-		} else {
-			// For other types, use provided range
-			inRange = (value >= minVal && value <= maxVal)
-		}
-
-		if !inRange {
-			log.Debug("validateTokenLevelDataDirective: ADDING WARNING for value %d out of range", value)
-
-			// Create a token for the warning (approximate position)
-			token := Token{
-				Type:    TOKEN_NUMBER_HEX,
-				Literal: valueStr,
-				Line:    lineNum + 1,
-				Column:  strings.Index(line, valueStr) + 1,
-				File:    uri,
-			}
-
-			// Generate appropriate warning message based on data type
-			if dataType == "byte" {
-				a.addWarning(token, "Value %d out of byte range (-128 to +127 or 0 to 255)", value)
-			} else if dataType == "word" {
-				a.addWarning(token, "Value %d out of word range (-32768 to +32767 or 0 to 65535)", value)
-			} else {
-				a.addWarning(token, "Value $%X out of %s range ($%X-$%X)", value, dataType, minVal, maxVal)
-			}
+// literalNumber returns the value of a plain or negated number and the token it
+// starts with.
+func literalNumber(expr Expression) (int64, Token, bool) {
+	switch node := expr.(type) {
+	case *IntegerLiteral:
+		return node.Value, node.Token, true
+	case *PrefixExpression:
+		if number, ok := node.Right.(*IntegerLiteral); ok && node.Operator == "-" {
+			return -number.Value, node.Token, true
 		}
 	}
-}
-
-// parseTokenLevelValue parses hex, decimal and binary numbers in the token
-// level analysis. The second result reports success, so that a literal -1 is
-// not mistaken for a parse failure.
-func (a *SemanticAnalyzer) parseTokenLevelValue(valueStr string) (int64, bool) {
-	valueStr = strings.TrimSpace(valueStr)
-
-	// Hex numbers ($FF, $100, etc.)
-	if strings.HasPrefix(valueStr, "$") {
-		hexStr := valueStr[1:]
-		if value, err := strconv.ParseInt(hexStr, 16, 64); err == nil {
-			return value, true
-		}
-	}
-
-	// Binary numbers (%10101010, etc.)
-	if strings.HasPrefix(valueStr, "%") {
-		binStr := valueStr[1:]
-		if value, err := strconv.ParseInt(binStr, 2, 64); err == nil {
-			return value, true
-		}
-	}
-
-	// Decimal numbers (123, -1, etc.)
-	if value, err := strconv.ParseInt(valueStr, 10, 64); err == nil {
-		return value, true
-	}
-
-	// Could not parse
-	return 0, false
+	return 0, Token{}, false
 }
 
 // processIfDirective handles .if conditional compilation directives with dead code detection
