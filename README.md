@@ -15,6 +15,11 @@ Made with love for the retro computing community.
 **Fixes**
 
 - Positions count UTF-16 code units, as the protocol asks for, instead of bytes. Behind an umlaut or an emoji in the same line, hover, completion, go to definition, references, diagnostics, document symbols and highlighting were off by one or more characters
+- Completion works behind a block comment, e.g. `/* note */ ld`, and after a `;` in `.for (...)`. Inside a block comment that spans several lines nothing is offered any more
+- Find references no longer lists names in comments and strings, neither for multi labels nor for other symbols
+- A symbol used behind a block comment that contains `//` or `;` is no longer reported as unused
+- The range check of `.byte` and `.word` covers every value: behind a label, in front of a block comment, after a `';'` and inside one line blocks. The warning points at the value, also on indented lines
+- `--warn-unused-labels=false` switches the warnings about unused symbols off. The flag had no effect before
 
 ### v1.2.1
 
@@ -749,7 +754,7 @@ When starting the server directly (outside LSP mode):
 
 - `--version` / `-v` - Show version information and exit
 - `--debug` - Enable debug logging to `~/.local/share/kickass_ls/log/kickass_ls.log`
-- `--warn-unused-labels` - Enable unused label warnings (can also be set via LSP settings)
+- `--warn-unused-labels=false` - Turn off warnings about unused labels, constants and variables (on by default, the LSP setting `warnUnusedLabels` takes precedence)
 - `--config-dir <path>` - Directory holding `kickass.json`, `mnemonic.json` and `c64memory.json`. Defaults to `~/.config/kickass_ls`. A packaged install can point this at the data files shipped next to the binary
 
 Example:
