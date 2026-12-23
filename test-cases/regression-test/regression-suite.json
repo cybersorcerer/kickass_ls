@@ -162,10 +162,12 @@
         "minItems": 10,
         "completionItems": [
           {
-            "label": "$d020"
+            "label": "$d020",
+            "detail": "Border"
           },
           {
-            "label": "$d021"
+            "label": "$d021",
+            "detail": "Background"
           }
         ]
       }
