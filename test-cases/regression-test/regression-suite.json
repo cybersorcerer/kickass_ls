@@ -527,6 +527,21 @@
           }
         ]
       }
+    },
+    {
+      "name": "v1.2.1 - Program Counter With Space",
+      "description": "* = $xxxx after a constant, a jump or data sets the program counter",
+      "type": "diagnostics",
+      "input": {
+        "file": "12-program-counter.asm"
+      },
+      "expected": {
+        "maxErrors": 0,
+        "forbiddenDiagnostics": [
+          { "message": "Unexpected token" },
+          { "message": "Unreachable" }
+        ]
+      }
     }
   ]
 }
