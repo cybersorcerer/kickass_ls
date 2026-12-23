@@ -10,7 +10,7 @@ Made with love for the retro computing community.
 
 ## Changelog
 
-### Unreleased
+### v1.2.2
 
 **Fixes**
 
@@ -19,6 +19,8 @@ Made with love for the retro computing community.
 - Find references no longer lists names in comments and strings, neither for multi labels nor for other symbols
 - A symbol used behind a block comment that contains `//` or `;` is no longer reported as unused
 - The range check of `.byte` and `.word` covers every value: behind a label, in front of a block comment, after a `';'` and inside one line blocks. The warning points at the value, also on indented lines
+- An `else` behind a one line block, e.g. `.if (X) { nop } else { .byte 1 }`, is read as such and no longer as part of the instruction in front of it
+- Formatting keeps `.for (var i=0; i<5; i++)` and `/* a // b */ lda #1` together, leaves the lines inside a block comment as they are and indents the block behind `} else {`. A block comment at the end of a line is aligned like any other comment
 - `--warn-unused-labels=false` switches the warnings about unused symbols off. The flag had no effect before
 
 ### v1.2.1
