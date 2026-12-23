@@ -744,6 +744,12 @@ func (l *ContextAwareLexer) tokenizeDirectiveContent() *ContextToken {
 		return l.NextToken()
 	}
 
+	// The end of a one line block also ends the directive in it
+	if l.peek() == '}' {
+		l.PopContext() // Exit directive context
+		return l.tokenizeOperatorOrPunctuation()
+	}
+
 	// Check for block start (for .for, .if, etc.)
 	if l.peek() == '{' {
 		l.PopContext() // Exit directive context
@@ -839,6 +845,13 @@ func (l *ContextAwareLexer) tokenizeOperand() *ContextToken {
 			l.column = 1
 		}
 		return l.NextToken()
+	}
+
+	// The end of a one line block also ends the instruction in it. Staying in the
+	// operand read "else { .byte 1 }" behind it as part of the operand.
+	if l.peek() == '}' {
+		l.PopContext() // Exit operand context
+		return l.tokenizeOperatorOrPunctuation()
 	}
 
 	// Detect addressing mode
