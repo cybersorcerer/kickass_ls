@@ -10,6 +10,12 @@ Made with love for the retro computing community.
 
 ## Changelog
 
+### Unreleased
+
+**Fixes**
+
+- Positions count UTF-16 code units, as the protocol asks for, instead of bytes. Behind an umlaut or an emoji in the same line, hover, completion, go to definition, references, diagnostics, document symbols and highlighting were off by one or more characters
+
 ### v1.2.1
 
 **Fixes**
