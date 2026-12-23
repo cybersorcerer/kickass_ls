@@ -10,6 +10,13 @@ Made with love for the retro computing community.
 
 ## Changelog
 
+### v1.2.1
+
+**Fixes**
+
+- Constants and labels whose only use is a value of a data directive, e.g. `.byte COLOR` or `.word TABLE`, are no longer reported as unused
+- Completion works after a string that contains `//` or `;`, e.g. `.text "http://x" + `. It took the rest of the line for a comment
+
 ### v1.2.0
 
 `c64memory.json` has a new `areas` section. Install the data files of this release together with the binary.
