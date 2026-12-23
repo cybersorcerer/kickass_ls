@@ -1536,10 +1536,7 @@ func getUsedOperandsForMnemonic(text string, mnemonicOrDirective string) []strin
 
 	for _, line := range lines {
 		// Remove comments
-		if idx := strings.Index(line, ";"); idx != -1 {
-			line = line[:idx]
-		}
-		if idx := strings.Index(line, "//"); idx != -1 {
+		if idx := findCommentStart(line); idx != -1 {
 			line = line[:idx]
 		}
 
@@ -2395,14 +2392,8 @@ func getCompletionContext(line string, char int) (CompletionContextType, string)
 	log.Debug("Context: '%s'", context)
 
 	// Check if cursor is inside a comment - if so, no completions should be offered
-	if idx := strings.Index(context, "//"); idx != -1 {
-		// Cursor is after "//" - we're inside a line comment
-		log.Debug("Cursor is inside a // comment, no completions offered")
-		return ContextComment, ""
-	}
-	if idx := strings.Index(context, ";"); idx != -1 {
-		// Cursor is after ";" - we're inside a semicolon comment
-		log.Debug("Cursor is inside a ; comment, no completions offered")
+	if findCommentStart(context) != -1 {
+		log.Debug("Cursor is inside a comment, no completions offered")
 		return ContextComment, ""
 	}
 
