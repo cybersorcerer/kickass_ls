@@ -599,6 +599,11 @@ func (a *SemanticAnalyzer) walkExpression(expr Expression, currentScope *Scope) 
 		if node.Expression != nil {
 			a.walkExpression(node.Expression, currentScope)
 		}
+	case *ArrayExpression:
+		// The values of a data directive, e.g. .byte A, B
+		for _, element := range node.Elements {
+			a.walkExpression(element, currentScope)
+		}
 	case *TernaryExpression:
 		a.walkExpression(node.Condition, currentScope)
 		a.walkExpression(node.Then, currentScope)
