@@ -628,6 +628,56 @@
           }
         ]
       }
+    },
+    {
+      "name": "Comments - Completion After a Block Comment",
+      "description": "A block comment in front of the cursor does not hide the mnemonics",
+      "type": "completion",
+      "input": {
+        "file": "14-comments.asm",
+        "line": 4,
+        "character": 14
+      },
+      "expected": {
+        "minItems": 1,
+        "completionItems": [
+          {
+            "label": "lda"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Comments - Data Range Behind a Label",
+      "description": "Values are checked behind a label and next to comments, and the warning points at the value",
+      "type": "diagnostics",
+      "input": {
+        "file": "14-comments.asm"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "line": 5,
+            "column": 16,
+            "severity": 2,
+            "message": "Value 300 out of byte range"
+          },
+          {
+            "line": 6,
+            "column": 15,
+            "severity": 2,
+            "message": "Value 256 out of byte range"
+          }
+        ],
+        "forbiddenDiagnostics": [
+          {
+            "message": "'FARBE'"
+          },
+          {
+            "message": "Value 400"
+          }
+        ]
+      }
     }
   ]
 }
