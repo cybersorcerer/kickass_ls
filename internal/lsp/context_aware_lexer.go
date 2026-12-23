@@ -595,9 +595,9 @@ func (l *ContextAwareLexer) tokenizeNormal() *ContextToken {
 		return l.tokenizeDirective()
 	}
 
-	// Check for program counter directive (*=)
-	if strings.HasPrefix(remaining, "*=") {
-		return l.tokenizeProgramCounter()
+	// Check for program counter directive (*= or * =)
+	if length := programCounterLength(remaining); length > 0 {
+		return l.tokenizeProgramCounter(length)
 	}
 
 	// Check for multi-labels first (!label:, !label+, !label-)
@@ -993,15 +993,31 @@ func (l *ContextAwareLexer) tokenizeString() *ContextToken {
 	}
 }
 
-// tokenizeProgramCounter handles *= directive
-func (l *ContextAwareLexer) tokenizeProgramCounter() *ContextToken {
+// programCounterLength returns the length of a program counter directive at the
+// start of s, or 0 if there is none. Blanks are allowed between * and =, but
+// "* ==" compares the current address.
+func programCounterLength(s string) int {
+	if !strings.HasPrefix(s, "*") {
+		return 0
+	}
+	rest := strings.TrimLeft(s[1:], " \t")
+	if !strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, "==") {
+		return 0
+	}
+	return len(s) - len(rest) + 1
+}
+
+// tokenizeProgramCounter handles the *= directive, which is length bytes long
+func (l *ContextAwareLexer) tokenizeProgramCounter(length int) *ContextToken {
 	startCol := l.column
-	l.advance() // *
-	l.advance() // =
+	start := l.position
+	for i := 0; i < length; i++ {
+		l.advance()
+	}
 
 	return &ContextToken{
 		Type:     TOKEN_DIRECTIVE_PC,
-		Literal:  "*=",
+		Literal:  l.input[start:l.position],
 		Line:     l.line,
 		Column:   startCol,
 		Context:  l.CurrentContext(),

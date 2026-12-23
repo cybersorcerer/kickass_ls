@@ -316,6 +316,9 @@ func (p *ContextAwareParser) parseInstructionStatement() *InstructionStatement {
 // parseProgramCounterDirective parses *= and .pc = directives
 func (p *ContextAwareParser) parseProgramCounterDirective() *DirectiveStatement {
 	directiveLiteral := p.currentToken.Literal
+	if strings.HasPrefix(directiveLiteral, "*") {
+		directiveLiteral = "*=" // the source may have blanks in between
+	}
 
 	stmt := &DirectiveStatement{
 		Token: Token{

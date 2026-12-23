@@ -108,3 +108,61 @@ func TestForLoopBodyCountedOnce(t *testing.T) {
 		t.Errorf("three iterations of a one byte body occupy %d bytes, want 3", got)
 	}
 }
+
+// TestProgramCounterWithSpace checks that "* =" sets the program counter just
+// like "*=". Only the form without a space used to be recognised: the other one
+// was read as a multiplication with the statement before it, which reported an
+// error, or as an operand, which silently left the address unchanged.
+func TestProgramCounterWithSpace(t *testing.T) {
+	before := []struct {
+		name string
+		src  string
+	}{
+		{"first statement", ""},
+		{"constant", ".const A = 5\n"},
+		{"label definition", ".label A = $1000\n\n"},
+		{"data", ".byte 1, 2\n"},
+		{"jump", "        jmp $1000\n"},
+		{"instruction without operand", "        rts\n"},
+		{"accumulator instruction", "        asl\n"},
+		{"label", "lab:\n"},
+		{"block", ".if (1 == 1) { nop }\n"},
+		{"comment", "        rts // done\n"},
+	}
+
+	for _, tc := range before {
+		for _, pc := range []string{"*=", "* =", "*  =", "*\t="} {
+			t.Run(tc.name+" "+pc, func(t *testing.T) {
+				src := tc.src + pc + " $2000\ntarget: jmp target\n"
+				assertNoErrors(t, src)
+				if got := labelAddress(t, src, "target"); got != 0x2000 {
+					t.Errorf("target = $%X, want $2000 for:\n%s", got, src)
+				}
+			})
+		}
+	}
+}
+
+// TestProgramCounterIsNotAnAssignment covers the other meanings of an asterisk,
+// which must not be taken for the program counter directive.
+func TestProgramCounterIsNotAnAssignment(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want int64
+	}{
+		{"multiplication", ".const A = 2\n.byte A * 3, A\ntarget: rts\n", 0x1002},
+		{"current address", ".const A = *\ntarget: rts\n", 0x1000},
+		{"jump to itself", "        jmp *\ntarget: rts\n", 0x1003},
+		{"comparison", ".if (* == $1000) { nop }\ntarget: rts\n", 0x1001},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assertNoErrors(t, tc.src)
+			if got := labelAddress(t, tc.src, "target"); got != tc.want {
+				t.Errorf("target = $%X, want $%X for:\n%s", got, tc.want, tc.src)
+			}
+		})
+	}
+}
