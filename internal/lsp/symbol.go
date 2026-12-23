@@ -281,52 +281,6 @@ func normalizeLabel(label string) string {
 	return strings.TrimSuffix(label, ":")
 }
 
-// findCommentStart finds the position where a comment starts in a line
-// Returns -1 if no comment is found
-// This function handles strings properly to avoid false positives
-func findCommentStart(line string) int {
-	inString := false
-	stringChar := byte(0)
-
-	for i := 0; i < len(line); i++ {
-		c := line[i]
-
-		// Handle string literals
-		if !inString {
-			if c == '"' || c == '\'' {
-				inString = true
-				stringChar = c
-				continue
-			}
-		} else {
-			// We're in a string, check for end of string
-			if c == stringChar {
-				// Check if it's escaped (simple check)
-				if i > 0 && line[i-1] != '\\' {
-					inString = false
-					stringChar = 0
-				}
-			}
-			continue
-		}
-
-		// If not in string, check for comments
-		if !inString {
-			// Check for C-style comments (//)
-			if c == '/' && i+1 < len(line) && line[i+1] == '/' {
-				return i
-			}
-
-			// Check for assembly-style comments (;)
-			if c == ';' {
-				return i
-			}
-		}
-	}
-
-	return -1
-}
-
 // blankComments replaces every comment of text with blanks, and with literals
 // set the strings as well. Line breaks stay, so all positions remain valid. The
 // second result tells whether text ends inside a comment.

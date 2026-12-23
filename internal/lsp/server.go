@@ -1532,18 +1532,14 @@ func getMemoryAddressAtPosition(line string, char int) string {
 
 // getUsedOperandsForMnemonic scans the document and collects operands that were already used with a specific mnemonic/directive
 func getUsedOperandsForMnemonic(text string, mnemonicOrDirective string) []string {
-	lines := strings.Split(text, "\n")
+	code, _ := blankComments(text, false)
+	lines := strings.Split(code, "\n")
 	usedOperands := make(map[string]bool) // Use map to avoid duplicates
 	result := []string{}
 
 	targetUpper := strings.ToUpper(mnemonicOrDirective)
 
 	for _, line := range lines {
-		// Remove comments
-		if idx := findCommentStart(line); idx != -1 {
-			line = line[:idx]
-		}
-
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
 			continue

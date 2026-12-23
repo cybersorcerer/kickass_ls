@@ -49,6 +49,7 @@ type FormattedLine struct {
 	BlockStart    bool   // Line ends with '{'
 	BlockEnd      bool   // Line starts with '}'
 	IsOrigin      bool   // Origin directive (*= or * =)
+	InComment     bool   // Line starts inside a block comment
 }
 
 // Formatter handles document formatting
@@ -77,6 +78,12 @@ var (
 
 // FormatDocument formats an entire document
 func FormatDocument(text string, config FormattingConfig) (string, error) {
+	return formatLines(text, false, config)
+}
+
+// formatLines formats text, which starts inside a block comment if inComment is
+// set.
+func formatLines(text string, inComment bool, config FormattingConfig) (string, error) {
 	if !config.Enabled {
 		return text, nil
 	}
@@ -87,7 +94,7 @@ func FormatDocument(text string, config FormattingConfig) (string, error) {
 	}
 
 	// Phase 1: Parse lines into FormattedLine structures
-	formatter.phase1ParseLines(text)
+	formatter.phase1ParseLines(text, inComment)
 
 	// Phase 2: Determine indent levels
 	formatter.phase2DetermineIndent()
@@ -116,7 +123,8 @@ func FormatRange(text string, startLine, endLine int, config FormattingConfig) (
 	rangeText := strings.Join(lines[startLine:endLine+1], "\n")
 
 	// Format the range
-	formattedRange, err := FormatDocument(rangeText, config)
+	_, inComment := blankComments(strings.Join(lines[:startLine], "\n")+"\n", false)
+	formattedRange, err := formatLines(rangeText, inComment, config)
 	if err != nil {
 		return text, err
 	}
@@ -131,13 +139,24 @@ func FormatRange(text string, startLine, endLine int, config FormattingConfig) (
 }
 
 // phase1ParseLines parses the input text into FormattedLine structures
-func (f *Formatter) phase1ParseLines(text string) {
+func (f *Formatter) phase1ParseLines(text string, inComment bool) {
 	lines := strings.Split(text, "\n")
 
 	for _, line := range lines {
 		formatted := FormattedLine{
 			OriginalLine: line,
+			InComment:    inComment,
 		}
+
+		// Blank the comments of this line. The line break ends a line comment, so
+		// only a block comment is still open behind it.
+		opened := ""
+		if inComment {
+			opened = "/*"
+		}
+		var code string
+		code, inComment = blankComments(opened+line+"\n", false)
+		code = strings.TrimRight(code[len(opened):], " \t\r\n")
 
 		// Check if blank line
 		trimmed := strings.TrimSpace(line)
@@ -147,9 +166,16 @@ func (f *Formatter) phase1ParseLines(text string) {
 			continue
 		}
 
+		// The layout inside a block comment belongs to its author
+		if formatted.InComment {
+			f.lines = append(f.lines, formatted)
+			continue
+		}
+
 		// Check for block end (line starting with })
 		if strings.HasPrefix(trimmed, "}") {
 			formatted.BlockEnd = true
+			formatted.BlockStart = strings.HasSuffix(code, "{") // } else {
 			// Rest of line after }
 			rest := strings.TrimSpace(trimmed[1:])
 			if rest != "" {
@@ -159,19 +185,11 @@ func (f *Formatter) phase1ParseLines(text string) {
 			continue
 		}
 
-		// Extract comment (if any) - we'll do this first to avoid confusing it with other elements.
-		// findCommentStart skips over string literals, so the // in .text "a // b"
-		// is not mistaken for a comment and the string survives reconstruction.
-		workingLine := line
-		comment := ""
-
-		if idx := findCommentStart(workingLine); idx >= 0 {
-			comment = workingLine[idx:]
-			workingLine = workingLine[:idx]
-		}
-
-		formatted.Comment = strings.TrimSpace(comment)
-		workingLine = strings.TrimSpace(workingLine)
+		// Split off the comment at the end of the line (if any) - we'll do this first
+		// to avoid confusing it with other elements. A block comment in front of
+		// code stays part of the code.
+		formatted.Comment = strings.TrimSpace(line[len(code):])
+		workingLine := strings.TrimSpace(line[:len(code)])
 
 		// Check if comment-only line
 		if workingLine == "" && formatted.Comment != "" {
@@ -289,7 +307,7 @@ func (f *Formatter) phase3AlignColumns() {
 	indentSize := len(indentStr)
 
 	for _, line := range f.lines {
-		if line.IsBlank || line.IsCommentOnly || line.BlockEnd {
+		if line.IsBlank || line.IsCommentOnly || line.BlockEnd || line.InComment {
 			continue
 		}
 
@@ -373,6 +391,12 @@ func (f *Formatter) phase4Reconstruct() string {
 	for i, line := range f.lines {
 		// Blank lines - preserve as-is
 		if line.IsBlank {
+			writeLineEnd(i)
+			continue
+		}
+
+		if line.InComment {
+			result.WriteString(strings.TrimRight(line.OriginalLine, " \t\r"))
 			writeLineEnd(i)
 			continue
 		}

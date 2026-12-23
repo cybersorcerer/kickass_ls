@@ -55,6 +55,26 @@ func TestFormatDocumentLayout(t *testing.T) {
 			in:   "\n",
 			want: "\n",
 		},
+		{
+			name: "semicolons in .for are no comment",
+			in:   ".for (var i=0; i<5; i++) { nop } ; five\n",
+			want: ".for (var i=0; i<5; i++) { nop }        ; five\n",
+		},
+		{
+			name: "code behind a block comment stays where it is",
+			in:   "    /* a // b */ lda #1\n",
+			want: "        /* a // b */ lda #1\n",
+		},
+		{
+			name: "lines inside a block comment are left alone",
+			in:   "/* x ; y\n   lda // z\n }\n\n  */\nrts\n",
+			want: "/* x ; y\n   lda // z\n }\n\n  */\n        rts\n",
+		},
+		{
+			name: "else keeps the indent of its block",
+			in:   ".if (A) {\nnop\n} else {\nnop\n}\nrts\n",
+			want: ".if (A) {\n                nop\n} else {\n                nop\n}\n        rts\n",
+		},
 	}
 
 	for _, tc := range tests {
@@ -175,6 +195,7 @@ func TestFormatDocumentIsIdempotent(t *testing.T) {
 		"a:\n\nb:\n\n",
 		"// nur ein kommentar\n",
 		".namespace n {\nlabel:\nrts\n}\n",
+		"lda #1 /* a\n  b ; c\n*/ rts // d\n/* e */ nop /* f */ // g\n",
 	}
 
 	for _, in := range inputs {
@@ -188,40 +209,11 @@ func TestFormatDocumentIsIdempotent(t *testing.T) {
 	}
 }
 
-// --- findCommentStart ----------------------------------------------------
-
-// findCommentStart is the helper the formatter and the reference search rely on
-// to tell a comment from a comment marker inside a string. It is tested
-// directly because both callers break in different, hard to diagnose ways when
-// it is wrong.
-func TestFindCommentStart(t *testing.T) {
-	tests := []struct {
-		name string
-		line string
-		want int
-	}{
-		// positive: a comment is present and must be found
-		{"double slash comment", "        lda #$00 // note", 17},
-		{"semicolon comment", "        lda #$00 ; note", 17},
-		{"comment at start of line", "// note", 0},
-		{"comment directly after a string", `.text "abc" ; note`, 12},
-		{"semicolon before a later double slash", "lda ; a // b", 4},
-
-		// negative: no comment, or only comment markers inside a literal
-		{"no comment at all", "        lda #$00", -1},
-		{"double slash inside a string", `.text "a // b"`, -1},
-		{"semicolon inside a string", `.text "x;y"`, -1},
-		{"url inside a string", `.text "http://example.com"`, -1},
-		{"escaped quote does not end the string", `.text "a\"b;c"`, -1},
-		{"single quoted character literal", "lda #';'", -1},
-		{"empty line", "", -1},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := findCommentStart(tc.line); got != tc.want {
-				t.Errorf("findCommentStart(%q) = %d, want %d", tc.line, got, tc.want)
-			}
-		})
+// A range may start inside a block comment that was opened above it.
+func TestFormatRangeInsideBlockComment(t *testing.T) {
+	in := "/* a\n  b ; c\n*/\nrts"
+	got, err := FormatRange(in, 1, 3, DefaultFormattingConfig())
+	if want := "/* a\n  b ; c\n*/\n        rts"; err != nil || got != want {
+		t.Errorf("FormatRange = %q, %v, want %q", got, err, want)
 	}
 }
