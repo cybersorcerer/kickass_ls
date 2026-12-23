@@ -630,7 +630,7 @@
       }
     },
     {
-      "name": "Comments - Completion After a Block Comment",
+      "name": "v1.2.2 - Completion After a Block Comment",
       "description": "A block comment in front of the cursor does not hide the mnemonics",
       "type": "completion",
       "input": {
@@ -648,7 +648,7 @@
       }
     },
     {
-      "name": "Comments - Data Range Behind a Label",
+      "name": "v1.2.2 - Data Range Behind a Label",
       "description": "Values are checked behind a label and next to comments, and the warning points at the value",
       "type": "diagnostics",
       "input": {
@@ -667,6 +667,12 @@
             "column": 15,
             "severity": 2,
             "message": "Value 256 out of byte range"
+          },
+          {
+            "line": 8,
+            "column": 34,
+            "severity": 2,
+            "message": "Value 257 out of byte range"
           }
         ],
         "forbiddenDiagnostics": [
