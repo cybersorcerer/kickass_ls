@@ -16,6 +16,7 @@ Made with love for the retro computing community.
 
 - Constants and labels whose only use is a value of a data directive, e.g. `.byte COLOR` or `.word TABLE`, are no longer reported as unused
 - Completion works after a string that contains `//` or `;`, e.g. `.text "http://x" + `. It took the rest of the line for a comment
+- `* = $2000` sets the program counter like `*= $2000`. With a space it was read as a multiplication after a line with a value, which reported "Unexpected token '=' in expression", and otherwise left the address unchanged
 
 ### v1.2.0
 
