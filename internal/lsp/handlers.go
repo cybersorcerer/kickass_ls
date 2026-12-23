@@ -244,7 +244,8 @@ func handleHover(msg requestMessage, writer *bufio.Writer) {
 	var params TextDocumentPositionParams
 	var result *Hover
 	if decodeParams(msg, &params) {
-		result = hover(params.TextDocument.URI, params.Position.Line, params.Position.Character)
+		position := positionFromClient(params.TextDocument.URI, params.Position)
+		result = hover(params.TextDocument.URI, position.Line, position.Character)
 	}
 	respond(writer, msg.ID, result)
 }
@@ -322,7 +323,8 @@ func handleCompletion(msg requestMessage, writer *bufio.Writer) {
 	var params TextDocumentPositionParams
 	if decodeParams(msg, &params) {
 		uri := params.TextDocument.URI
-		lineNum, charNum := params.Position.Line, params.Position.Character
+		position := positionFromClient(uri, params.Position)
+		lineNum, charNum := position.Line, position.Character
 
 		documentStore.RLock()
 		text, docFound := documentStore.documents[uri]
@@ -339,6 +341,12 @@ func handleCompletion(msg requestMessage, writer *bufio.Writer) {
 				contextType, wordToComplete := getCompletionContext(lineContent, charNum)
 				log.Debug("Completion context: contextType=%v, wordToComplete='%s'", contextType, wordToComplete)
 				completionItems = generateCompletions(symbolTree, lineNum, contextType, wordToComplete, lineContent, charNum, text)
+				for _, item := range completionItems {
+					if item.TextEdit != nil {
+						item.TextEdit.Range.Start = positionToClient(lines, item.TextEdit.Range.Start)
+						item.TextEdit.Range.End = positionToClient(lines, item.TextEdit.Range.End)
+					}
+				}
 			}
 		}
 	}
@@ -351,9 +359,17 @@ func handleDefinition(msg requestMessage, writer *bufio.Writer) {
 	var params TextDocumentPositionParams
 	var result interface{}
 	if decodeParams(msg, &params) {
-		uri, lineNum, charNum := params.TextDocument.URI, params.Position.Line, params.Position.Character
+		uri, position := params.TextDocument.URI, positionFromClient(params.TextDocument.URI, params.Position)
+		lineNum, charNum := position.Line, position.Character
 		log.Debug("GotoDefinition: uri=%s, line=%d, char=%d", uri, lineNum, charNum)
 		result = handleGotoDefinition(uri, lineNum, charNum)
+		switch target := result.(type) {
+		case Location:
+			target.Range = clientRanges{}.convert(target.URI, target.Range)
+			result = target
+		case []Location:
+			result = clientRanges{}.locations(target)
+		}
 		log.Debug("GotoDefinition: responseResult=%+v", result)
 	}
 	respond(writer, msg.ID, result)
@@ -368,7 +384,9 @@ func handleReferences(msg requestMessage, writer *bufio.Writer) {
 		if params.Context.IncludeDeclaration != nil {
 			includeDeclaration = *params.Context.IncludeDeclaration
 		}
-		result = references(params.TextDocument.URI, params.Position.Line, params.Position.Character, includeDeclaration)
+		position := positionFromClient(params.TextDocument.URI, params.Position)
+		result = references(params.TextDocument.URI, position.Line, position.Character, includeDeclaration)
+		result = clientRanges{}.locations(result)
 	}
 	respond(writer, msg.ID, result)
 }

@@ -40,27 +40,25 @@ func generateDocumentSymbols(uri string) []DocumentSymbol {
 		return []DocumentSymbol{}
 	}
 
-	return convertScopeToDocumentSymbols(tree)
+	return convertScopeToDocumentSymbols(tree, uri, clientRanges{})
 }
 
 // convertScopeToDocumentSymbols recursively converts a scope to document symbols
-func convertScopeToDocumentSymbols(scope *Scope) []DocumentSymbol {
+func convertScopeToDocumentSymbols(scope *Scope, uri string, ranges clientRanges) []DocumentSymbol {
 	var symbols []DocumentSymbol
 
 	// Add symbols from current scope
 	for _, symbol := range scope.Symbols {
+		nameRange := ranges.convert(definitionURI(symbol, uri), Range{
+			Start: symbol.Position,
+			End:   Position{Line: symbol.Position.Line, Character: symbol.Position.Character + len(symbol.Name)},
+		})
 		docSymbol := DocumentSymbol{
-			Name: symbol.Name,
-			Kind: toDocumentSymbolKind(symbol.Kind),
-			Range: Range{
-				Start: Position{Line: symbol.Position.Line, Character: symbol.Position.Character},
-				End:   Position{Line: symbol.Position.Line, Character: symbol.Position.Character + len(symbol.Name)},
-			},
-			SelectionRange: Range{
-				Start: Position{Line: symbol.Position.Line, Character: symbol.Position.Character},
-				End:   Position{Line: symbol.Position.Line, Character: symbol.Position.Character + len(symbol.Name)},
-			},
-			Children: []DocumentSymbol{},
+			Name:           symbol.Name,
+			Kind:           toDocumentSymbolKind(symbol.Kind),
+			Range:          nameRange,
+			SelectionRange: nameRange,
+			Children:       []DocumentSymbol{},
 		}
 
 		if symbol.Value != "" {
@@ -83,15 +81,15 @@ func convertScopeToDocumentSymbols(scope *Scope) []DocumentSymbol {
 		childSymbol := DocumentSymbol{
 			Name: child.Name,
 			Kind: toDocumentSymbolKind(Namespace),
-			Range: Range{
+			Range: ranges.convert(uri, Range{
 				Start: child.Range.Start,
 				End:   Position{Line: endLine, Character: child.Range.End.Character},
-			},
-			SelectionRange: Range{
+			}),
+			SelectionRange: ranges.convert(uri, Range{
 				Start: child.Range.Start,
 				End:   Position{Line: child.Range.Start.Line, Character: child.Range.Start.Character + len(child.Name)},
-			},
-			Children: convertScopeToDocumentSymbols(child),
+			}),
+			Children: convertScopeToDocumentSymbols(child, uri, ranges),
 		}
 		symbols = append(symbols, childSymbol)
 	}

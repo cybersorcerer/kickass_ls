@@ -2,6 +2,8 @@
 package lsp
 
 import (
+	"strings"
+
 	"c64.nvim/internal/log"
 )
 
@@ -29,6 +31,7 @@ func generateSemanticTokens(uri string, text string) []int {
 	// Create context-aware lexer to tokenize the text
 	lexer := NewContextAwareLexer(text, uri, globalProcessorContext)
 	tokens := []int{}
+	lines := strings.Split(text, "\n")
 
 	// Solution A: Dual Position Tracking (Single Pass)
 	lastEmittedLine := 0
@@ -57,6 +60,7 @@ func generateSemanticTokens(uri string, text string) []int {
 		if line < 0 || char < 0 {
 			continue
 		}
+		char = positionToClient(lines, Position{Line: line, Character: char}).Character
 
 		// Get semantic token type
 		tokenType, modifiers := getSemanticTokenType(token, tree)
@@ -101,7 +105,7 @@ func generateSemanticTokens(uri string, text string) []int {
 		}
 
 		// Add token: [deltaLine, deltaChar, length, tokenType, modifiers]
-		tokenLength := len(token.Literal)
+		tokenLength := byteToUTF16(token.Literal, len(token.Literal))
 		tokens = append(tokens, deltaLine, deltaChar, tokenLength, tokenType, modifiers)
 
 		tokenCount++

@@ -766,8 +766,9 @@ func Start() {
 // publishDiagnostics sends a list of diagnostics to the client.
 func publishDiagnostics(writer *bufio.Writer, uri string, diagnostics []Diagnostic) {
 	lspDiagnostics := make([]LSPDiagnostic, len(diagnostics))
+	ranges := clientRanges{}
 	for i, d := range diagnostics {
-		lspDiagnostics[i] = LSPDiagnostic{Range: d.Range, Severity: d.Severity, Message: d.Message, Source: d.Source}
+		lspDiagnostics[i] = LSPDiagnostic{Range: ranges.convert(uri, d.Range), Severity: d.Severity, Message: d.Message, Source: d.Source}
 	}
 
 	note := notificationMessage{
