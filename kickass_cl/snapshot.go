@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 // snapshotEntry is one request and the server's answer to it.
@@ -207,11 +208,12 @@ func (b byKey) Swap(i, j int) {
 }
 
 // tokenStarts returns the columns where a word or a single non blank
-// character starts, plus the end of the line.
+// character starts, plus the end of the line, in UTF-16 code units.
 func tokenStarts(line string) []int {
 	var starts []int
 	inWord := false
-	for i, r := range line {
+	i := 0
+	for _, r := range line {
 		word := r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
 		switch {
 		case word && !inWord:
@@ -220,6 +222,7 @@ func tokenStarts(line string) []int {
 			starts = append(starts, i)
 		}
 		inWord = word
+		i += len(utf16.Encode([]rune{r}))
 	}
-	return append(starts, len(line))
+	return append(starts, i)
 }

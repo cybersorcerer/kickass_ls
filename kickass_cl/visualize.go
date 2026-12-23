@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"unicode/utf16"
 )
 
 // ANSI color codes for terminal output
@@ -67,6 +68,13 @@ type DecodedToken struct {
 	ColorCode string
 }
 
+// utf16Line is a line in UTF-16 code units, which is what the protocol counts.
+type utf16Line []uint16
+
+func toUTF16(line string) utf16Line { return utf16.Encode([]rune(line)) }
+
+func (l utf16Line) text(start, end int) string { return string(utf16.Decode(l[start:end])) }
+
 // DecodeSemanticTokens decodes the relative-encoded semantic tokens into absolute positions
 func DecodeSemanticTokens(data []int) []DecodedToken {
 	if len(data)%5 != 0 {
@@ -128,7 +136,8 @@ func VisualizeSemanticTokens(content string, tokens []DecodedToken) {
 	}
 
 	// Print each line with colored tokens
-	for lineNum, lineContent := range lines {
+	for lineNum, line := range lines {
+		lineContent := toUTF16(line)
 		lineTokens := tokensByLine[lineNum]
 
 		// Sort tokens by start position
@@ -147,14 +156,14 @@ func VisualizeSemanticTokens(content string, tokens []DecodedToken) {
 		// Print line with colored tokens
 		if len(lineTokens) == 0 {
 			// No tokens on this line, print as-is
-			fmt.Println(lineContent)
+			fmt.Println(line)
 		} else {
 			// Print with colors
 			pos := 0
 			for _, token := range lineTokens {
 				// Print text before token (uncolored)
 				if token.StartChar > pos {
-					fmt.Print(lineContent[pos:token.StartChar])
+					fmt.Print(lineContent.text(pos, token.StartChar))
 				}
 
 				// Print token with color
@@ -162,13 +171,13 @@ func VisualizeSemanticTokens(content string, tokens []DecodedToken) {
 				if endPos > len(lineContent) {
 					endPos = len(lineContent)
 				}
-				fmt.Printf("%s%s%s", token.ColorCode, lineContent[token.StartChar:endPos], ColorReset)
+				fmt.Printf("%s%s%s", token.ColorCode, lineContent.text(token.StartChar, endPos), ColorReset)
 				pos = endPos
 			}
 
 			// Print remaining text after last token
 			if pos < len(lineContent) {
-				fmt.Println(lineContent[pos:])
+				fmt.Println(lineContent.text(pos, len(lineContent)))
 			} else {
 				fmt.Println()
 			}
@@ -204,7 +213,7 @@ func PrintTokenDetails(tokens []DecodedToken, line int, content string) {
 		return
 	}
 
-	lineContent := lines[line]
+	lineContent := toUTF16(lines[line])
 	lineTokens := make([]DecodedToken, 0)
 	for _, token := range tokens {
 		if token.Line == line {
@@ -213,7 +222,7 @@ func PrintTokenDetails(tokens []DecodedToken, line int, content string) {
 	}
 
 	fmt.Printf("\n%s=== Line %d Details ===%s\n", ColorBold, line+1, ColorReset)
-	fmt.Printf("Content: %s\n\n", lineContent)
+	fmt.Printf("Content: %s\n\n", lines[line])
 
 	if len(lineTokens) == 0 {
 		fmt.Println("No tokens on this line")
@@ -226,7 +235,7 @@ func PrintTokenDetails(tokens []DecodedToken, line int, content string) {
 		if endPos > len(lineContent) {
 			endPos = len(lineContent)
 		}
-		text := lineContent[token.StartChar:endPos]
+		text := lineContent.text(token.StartChar, endPos)
 
 		fmt.Printf("%3d. %sChar %2d-%2d%s [Type=%s%-12s%s] %s\"%s\"%s\n",
 			i+1,
@@ -237,7 +246,7 @@ func PrintTokenDetails(tokens []DecodedToken, line int, content string) {
 
 	// Print visual indicator
 	fmt.Println("\nVisual:")
-	fmt.Printf("     %s\n", lineContent)
+	fmt.Printf("     %s\n", lines[line])
 	fmt.Print("     ")
 	for pos := 0; pos < len(lineContent); pos++ {
 		found := false
