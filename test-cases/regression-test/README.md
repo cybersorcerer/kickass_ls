@@ -35,8 +35,9 @@ This regression test suite ensures that **all working features from v0.9.6** con
 | 08 | `08-expressions.asm` | Operators & expressions | 50 | ✅ 0 errors |
 | 09 | `09-comments.asm` | Line & block comments | 45 | ✅ 0 errors |
 | 10 | `10-illegal-opcodes.asm` | Illegal opcode recognition | 40 | ✅ 18+ warnings |
+| 11 | `11-usage-in-data.asm` | Symbol usage in data directives, strings with `//` and `;` | 14 | ✅ 1 warning |
 
-**Total:** 10 test files, 525 lines of test code
+**Total:** 11 test files, 539 lines of test code
 
 ---
 

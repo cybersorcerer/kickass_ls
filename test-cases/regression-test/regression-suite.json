@@ -468,6 +468,65 @@
           }
         ]
       }
+    },
+    {
+      "name": "v1.2.1 - Usage in Data Directives",
+      "description": "Symbols used only in .byte, .word or .text must not be reported as unused",
+      "type": "diagnostics",
+      "input": {
+        "file": "11-usage-in-data.asm"
+      },
+      "expected": {
+        "maxErrors": 0,
+        "diagnostics": [
+          {
+            "line": 3,
+            "severity": 2,
+            "message": "Unused constant 'UNUSED'"
+          }
+        ],
+        "forbiddenDiagnostics": [
+          { "message": "'FARBE'" },
+          { "message": "'OFFSET'" },
+          { "message": "'TABELLE'" }
+        ]
+      }
+    },
+    {
+      "name": "v1.2.1 - Completion After // in a String",
+      "description": "Slashes inside a string literal are not a comment",
+      "type": "completion",
+      "input": {
+        "file": "11-usage-in-data.asm",
+        "line": 12,
+        "character": 25
+      },
+      "expected": {
+        "minItems": 1,
+        "completionItems": [
+          {
+            "label": "OFFSET"
+          }
+        ]
+      }
+    },
+    {
+      "name": "v1.2.1 - Completion After ; in a String",
+      "description": "A semicolon inside a string literal is not a comment",
+      "type": "completion",
+      "input": {
+        "file": "11-usage-in-data.asm",
+        "line": 13,
+        "character": 24
+      },
+      "expected": {
+        "minItems": 1,
+        "completionItems": [
+          {
+            "label": "OFFSET"
+          }
+        ]
+      }
     }
   ]
 }
