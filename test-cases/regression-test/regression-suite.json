@@ -684,6 +684,70 @@
           }
         ]
       }
+    },
+    {
+      "name": "v1.2.2 - Local Scopes",
+      "description": "Labels in separate blocks may share a name (issue 2), a second one in the same scope is still reported",
+      "type": "diagnostics",
+      "input": {
+        "file": "15-local-scopes.asm"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "line": 15,
+            "column": 0,
+            "severity": 1,
+            "message": "symbol 'twice' already defined"
+          },
+          {
+            "line": 19,
+            "column": 0,
+            "severity": 1,
+            "message": "symbol 'zeroPage' already defined"
+          }
+        ],
+        "forbiddenDiagnostics": [
+          {
+            "message": "'loop'"
+          },
+          {
+            "message": "Unused label 'a'"
+          },
+          {
+            "message": "Unexpected token"
+          }
+        ]
+      }
+    },
+    {
+      "name": "v1.2.2 - References in a Local Scope",
+      "description": "References stay in their block and include the qualified name",
+      "type": "references",
+      "input": {
+        "file": "15-local-scopes.asm",
+        "line": 6,
+        "character": 1
+      },
+      "expected": {
+        "locations": [
+          {
+            "file": "15-local-scopes.asm",
+            "line": 6,
+            "character": 0
+          },
+          {
+            "file": "15-local-scopes.asm",
+            "line": 7,
+            "character": 8
+          },
+          {
+            "file": "15-local-scopes.asm",
+            "line": 10,
+            "character": 10
+          }
+        ]
+      }
     }
   ]
 }

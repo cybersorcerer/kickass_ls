@@ -36,11 +36,12 @@ This regression test suite ensures that **all working features from v0.9.6** con
 | 09 | `09-comments.asm` | Line & block comments | 45 | ✅ 0 errors |
 | 10 | `10-illegal-opcodes.asm` | Illegal opcode recognition | 40 | ✅ 18+ warnings |
 | 11 | `11-usage-in-data.asm` | Symbol usage in data directives, strings with `//` and `;` | 14 | ✅ 1 warning |
+| 15 | `15-local-scopes.asm` | Blocks as local scopes, qualified labels, `.zp` | 21 | ✅ 2 duplicate symbols |
 | 12 | `12-program-counter.asm` | `* =` after constants, jumps and data | 14 | ✅ 0 errors |
 | 13 | `13-non-ascii.asm` | Positions behind umlauts and emoji | 6 | ✅ 1 error |
 | 14 | `14-comments.asm` | Block comments, comment markers in strings, value ranges | 9 | ✅ 3 range warnings |
 
-**Total:** 14 test files, 568 lines of test code
+**Total:** 15 test files, 589 lines of test code
 
 ---
 
