@@ -25,6 +25,16 @@ Made with love for the retro computing community.
 - Hover, go to definition, find references and highlighting follow these scopes. Qualified names such as `a.loop` work, also for namespaces, and so do names local to a macro, function or namespace
 - A forward branch to a label inside a `.namespace` is no longer reported as an undefined symbol
 - `i++` and `i--` at the end of a line, e.g. `.eval i++`, no longer report "Unexpected token" for whatever follows
+- Valid syntax is no longer reported as an error. This was checked against Kick Assembler 5.25 with over 200 small programs and its own examples, which are free of errors now:
+  - Pseudocommands without arguments, with empty ones, with `,x`, `,y` or `(zp),y`, and without blanks as in `mov a:b`. A parameter the body checks with `getType()` may be missing
+  - A single statement behind `.if`, `else`, `.for` and `.while`, e.g. `.if (DEBUG) rts`
+  - `*=$3c00 "Name" virtual`, `.struct`, lists such as `.fill 3, [1, 2, 3]`, the parameters in brackets of `.segmentdef`, `.segment`, `.file` and `.disk`, several values for `.assert` and `.errorif`, and `+=`, `-=`, `*=`, `/=`
+  - Names in the root scope such as `@label:` and `.macro @name()`, addressing mode extensions such as `jmp.abs label`, and characters such as `'\n'`
+  - `i&7`. The `&7` was read as an octal number, which Kick Assembler does not have
+  - The same name for a label, a function, a macro and a pseudocommand, functions that differ in the number of parameters, and the same name in different branches of `#if`
+- The blocks of `.if` and `.for` are scopes of their own as well
+- A missing `#importif` file is a warning, as the condition is not evaluated
+- Code behind `.if (...) rts`, `#else`, `#endif` or `.segment` is no longer reported as unreachable
 - `--warn-unused-labels=false` switches the warnings about unused symbols off. The flag had no effect before
 
 ### v1.2.1
