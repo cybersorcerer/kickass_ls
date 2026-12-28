@@ -127,10 +127,10 @@ The installer will:
    ./install.sh
 
    # Windows (PowerShell)
-   .\install.ps1
+   powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
 
-   On Windows, the script inside the archives up to v1.2.2 puts the configuration files in `%LOCALAPPDATA%\kickass_ls\config`, where the server does not look for them. Use the quick install instead. If your editor starts the server with `--config-dir` and that directory, remove the option.
+   The Windows script inside the archives before v1.2.2 does not work. Use the quick install or a newer archive.
 
 ### Building from Source
 

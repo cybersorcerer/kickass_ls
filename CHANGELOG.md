@@ -26,6 +26,7 @@
 - A missing `#importif` file is a warning, as the condition is not evaluated
 - Code behind `.if (...) rts`, `#else`, `#endif` or `.segment` is no longer reported as unreachable
 - `--warn-unused-labels=false` switches the warnings about unused symbols off. The flag had no effect before
+- The Windows installer works: it no longer mixes its messages into the download address, runs in Windows PowerShell 5.1 when started from the archive, and puts the data files in `%USERPROFILE%\.config\kickass_ls`, where the server reads them
 
 ## v1.2.1
 

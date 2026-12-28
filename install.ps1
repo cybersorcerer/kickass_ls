@@ -10,20 +10,15 @@ $INSTALL_DIR = "$env:LOCALAPPDATA\kickass_ls\bin"
 # The directory the server reads its data files from by default
 $CONFIG_DIR = "$env:USERPROFILE\.config\kickass_ls"
 
-# Colors for output
-function Write-ColorOutput($ForegroundColor) {
-    $fc = $host.UI.RawUI.ForegroundColor
-    $host.UI.RawUI.ForegroundColor = $ForegroundColor
-    if ($args) {
-        Write-Output $args
-    }
-    $host.UI.RawUI.ForegroundColor = $fc
+# Colors for output. Write-Host keeps the messages out of the functions' return values
+function Write-ColorOutput($ForegroundColor, $Message) {
+    Write-Host $Message -ForegroundColor $ForegroundColor
 }
 
-function Write-Success { Write-ColorOutput Green $args }
-function Write-Info { Write-ColorOutput Cyan $args }
-function Write-Warning { Write-ColorOutput Yellow $args }
-function Write-Error { Write-ColorOutput Red $args }
+function Write-Success { Write-ColorOutput Green "$args" }
+function Write-Info { Write-ColorOutput Cyan "$args" }
+function Write-Warning { Write-ColorOutput Yellow "$args" }
+function Write-Error { Write-ColorOutput Red "$args" }
 
 # Get latest release version from GitHub
 function Get-LatestVersion {
@@ -97,7 +92,7 @@ function Install-Files {
     $binaryPath = Join-Path $ExtractDir $BINARY_NAME
     if (Test-Path $binaryPath) {
         Copy-Item $binaryPath -Destination $INSTALL_DIR -Force
-        Write-Success "✓ Binary installed to $INSTALL_DIR\$BINARY_NAME"
+        Write-Success "Binary installed to $INSTALL_DIR\$BINARY_NAME"
     }
     else {
         Write-Error "Binary not found in archive"
@@ -110,10 +105,10 @@ function Install-Files {
         $configPath = Join-Path $ExtractDir $configFile
         if (Test-Path $configPath) {
             Copy-Item $configPath -Destination $CONFIG_DIR -Force
-            Write-Success "✓ Installed $configFile to $CONFIG_DIR"
+            Write-Success "Installed $configFile to $CONFIG_DIR"
         }
         else {
-            Write-Warning "⚠ Warning: $configFile not found in archive"
+            Write-Warning "Warning: $configFile not found in archive"
         }
     }
 }
@@ -123,7 +118,7 @@ function Update-Path {
     $currentPath = [Environment]::GetEnvironmentVariable("Path", "User")
 
     if ($currentPath -notlike "*$INSTALL_DIR*") {
-        Write-Warning "⚠ $INSTALL_DIR is not in your PATH"
+        Write-Warning "$INSTALL_DIR is not in your PATH"
         Write-Info "Adding to PATH..."
 
         $newPath = "$INSTALL_DIR;$currentPath"
@@ -132,10 +127,10 @@ function Update-Path {
         # Update current session
         $env:Path = "$INSTALL_DIR;$env:Path"
 
-        Write-Success "✓ Added to PATH (restart your terminal for system-wide effect)"
+        Write-Success "Added to PATH (restart your terminal for system-wide effect)"
     }
     else {
-        Write-Success "✓ $INSTALL_DIR is already in your PATH"
+        Write-Success "$INSTALL_DIR is already in your PATH"
     }
 }
 
@@ -153,7 +148,7 @@ function Test-Installation {
             $versionOutput = "unknown"
         }
 
-        Write-Success "✓ Installation successful!"
+        Write-Success "Installation successful!"
         Write-Success "  Version: $versionOutput"
         Write-Success "  Binary: $binaryPath"
         Write-Success "  Config: $CONFIG_DIR"
