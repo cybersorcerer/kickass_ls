@@ -1324,8 +1324,14 @@ func handleGotoDefinition(uri string, lineNum int, charNum int) interface{} {
 			return nil
 		}
 
-		sorted := make([]*Symbol, len(instances))
-		copy(sorted, instances)
+		// A reference only sees the instances in the scopes around it
+		sorted := []*Symbol{}
+		scopeAtCursor := symbolTree.scopeAt(uri, Position{Line: lineNum, Character: charNum})
+		for _, inst := range instances {
+			if strings.HasSuffix(body, ":") || symbolTree.scopeAt(definitionURI(inst, uri), inst.Position).contains(scopeAtCursor) {
+				sorted = append(sorted, inst)
+			}
+		}
 		sort.Slice(sorted, func(i, j int) bool {
 			return sorted[i].Position.Line < sorted[j].Position.Line
 		})
@@ -1380,7 +1386,7 @@ func handleGotoDefinition(uri string, lineNum int, charNum int) interface{} {
 
 	// Regular label - use existing logic
 	word := getWordAtPosition(lineContent, charNum)
-	scopeAtCursor := symbolTree.findInnermostScope(lineNum)
+	scopeAtCursor := symbolTree.scopeAt(uri, Position{Line: lineNum, Character: charNum})
 	if symbol, found := scopeAtCursor.FindSymbol(normalizeLabel(word)); found {
 		return Location{
 			// The definition may well live in an imported file, so the symbol

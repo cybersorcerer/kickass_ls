@@ -31,6 +31,7 @@ type BlockStatement struct {
 	Token      Token
 	Statements []Statement
 	EndToken   Token
+	Scope      *Scope // set by the scope builder if the block has its own scope
 }
 
 func (bs *BlockStatement) statementNode()       {}

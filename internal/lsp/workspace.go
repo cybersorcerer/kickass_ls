@@ -186,15 +186,7 @@ func (w *Workspace) collectImports(file *sourceFile) []importEdge {
 	}
 
 	var edges []importEdge
-	for _, stmt := range file.program.Statements {
-		directive, ok := stmt.(*DirectiveStatement)
-		if !ok {
-			continue
-		}
-		name := strings.ToLower(directive.Token.Literal)
-		if name != "#import" && name != "#importif" {
-			continue
-		}
+	for _, directive := range importStatements(file.program.Statements) {
 		literal, ok := directive.Value.(*StringLiteral)
 		if !ok || literal.Value == "" {
 			continue

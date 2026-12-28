@@ -327,3 +327,26 @@ func TestParseNumericValueHandlesHex(t *testing.T) {
 		t.Error("a label must not parse as a number")
 	}
 }
+
+// Kick Assembler puts the symbols of a file imported inside a block outside of
+// that block, and the import must not get lost there.
+func TestImportInsideBlock(t *testing.T) {
+	ws, uris := newTestWorkspace(t, map[string]string{
+		"main.asm": "a: {\n#import \"lib.asm\"\ninner: nop\n}\n",
+		"lib.asm":  "shared: rts\n",
+	})
+
+	program, members, _ := ws.AssembleUnit(uris["main.asm"])
+	if len(members) != 2 {
+		t.Fatalf("members = %v, want both files", members)
+	}
+	scope, _ := buildScopeFromAST(program, uris["main.asm"])
+	for _, name := range []string{"shared", "a.inner"} {
+		if _, found := scope.FindSymbol(name); !found {
+			t.Errorf("symbol %q not found", name)
+		}
+	}
+	if _, found := scope.FindSymbol("inner"); found {
+		t.Error("inner is visible outside of its block")
+	}
+}

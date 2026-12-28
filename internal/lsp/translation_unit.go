@@ -40,6 +40,18 @@ func isImportStatement(stmt Statement) bool {
 	return false
 }
 
+// importStatements returns the imports among the statements, including those
+// inside plain blocks.
+func importStatements(statements []Statement) []*DirectiveStatement {
+	var imports []*DirectiveStatement
+	for _, stmt := range flattenBlocks(statements) {
+		if isImportStatement(stmt) {
+			imports = append(imports, stmt.(*DirectiveStatement))
+		}
+	}
+	return imports
+}
+
 // declaresImportOnce reports whether a program starts its file with
 // #importonce, which limits it to a single inclusion per assembly.
 func declaresImportOnce(program *Program) bool {
@@ -96,39 +108,44 @@ func (w *Workspace) AssembleUnit(root string) (*Program, []string, []Diagnostic)
 
 		importIndex := 0
 		for _, stmt := range file.program.Statements {
+			// Kick Assembler puts the symbols of a file that is imported inside a
+			// block outside of it, so the file follows behind the block.
 			if !isImportStatement(stmt) {
 				combined.Statements = append(combined.Statements, stmt)
-				continue
 			}
 
-			if importIndex >= len(file.imports) {
-				// The import list and the statements disagree; keep the
-				// statement rather than losing it.
-				combined.Statements = append(combined.Statements, stmt)
-				continue
-			}
-			edge := file.imports[importIndex]
-			importIndex++
-
-			switch {
-			case edge.target == "":
-				diagnostics = append(diagnostics, importDiagnostic(edge,
-					fmt.Sprintf("Imported file %q not found", edge.filename)))
-
-			case onPath[edge.target]:
-				diagnostics = append(diagnostics, importDiagnostic(edge,
-					fmt.Sprintf("Import cycle: %q is already being imported", edge.filename)))
-
-			default:
-				if included[edge.target] {
-					// A file may be imported more than once; the assembler then
-					// includes its code twice and the resulting duplicate symbol
-					// errors are correct. #importonce opts out of that.
-					if target := w.Load(edge.target); target != nil && target.importOnce {
-						continue
+			for range importStatements([]Statement{stmt}) {
+				if importIndex >= len(file.imports) {
+					// The import list and the statements disagree; keep the
+					// statement rather than losing it.
+					if isImportStatement(stmt) {
+						combined.Statements = append(combined.Statements, stmt)
 					}
+					break
 				}
-				splice(edge.target, depth+1)
+				edge := file.imports[importIndex]
+				importIndex++
+
+				switch {
+				case edge.target == "":
+					diagnostics = append(diagnostics, importDiagnostic(edge,
+						fmt.Sprintf("Imported file %q not found", edge.filename)))
+
+				case onPath[edge.target]:
+					diagnostics = append(diagnostics, importDiagnostic(edge,
+						fmt.Sprintf("Import cycle: %q is already being imported", edge.filename)))
+
+				default:
+					if included[edge.target] {
+						// A file may be imported more than once; the assembler then
+						// includes its code twice and the resulting duplicate symbol
+						// errors are correct. #importonce opts out of that.
+						if target := w.Load(edge.target); target != nil && target.importOnce {
+							continue
+						}
+					}
+					splice(edge.target, depth+1)
+				}
 			}
 		}
 	}

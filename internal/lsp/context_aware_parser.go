@@ -172,6 +172,9 @@ func (p *ContextAwareParser) parseStatement() Statement {
 		TOKEN_DIRECTIVE_KICK_ASM, TOKEN_DIRECTIVE_KICK_DATA, TOKEN_DIRECTIVE_KICK_TEXT:
 		return p.parseDirectiveStatement()
 
+	case TOKEN_LBRACE:
+		return p.parseBlockStatement()
+
 	case TOKEN_IDENTIFIER:
 		// Check if this is a macro/function call (followed by '(')
 		if p.peekToken != nil && p.peekToken.Type == TOKEN_LPAREN {
@@ -446,6 +449,11 @@ func (p *ContextAwareParser) parseDirectiveStatement() *DirectiveStatement {
 			},
 			Value: directiveName,
 		},
+	}
+
+	// A block without a value in front of it, e.g. .zp { ... }
+	if p.peekToken.Type == TOKEN_LBRACE {
+		return stmt
 	}
 
 	// Parse directive value/expression
@@ -840,6 +848,7 @@ func (p *ContextAwareParser) isNextTokenStatementTerminator() bool {
 		p.peekToken.Type == TOKEN_MNEMONIC_STD ||
 		p.peekToken.Type == TOKEN_MNEMONIC_CTRL ||
 		p.peekToken.Type == TOKEN_MNEMONIC_ILL ||
+		p.peekToken.Type == TOKEN_LBRACE ||
 		p.peekToken.Type == TOKEN_RBRACE ||
 		isDirectiveTokenType(p.peekToken.Type)
 }
@@ -1224,9 +1233,27 @@ func (p *ContextAwareParser) parseInfixExpression(left Expression) Expression {
 
 	precedence := p.curPrecedence()
 	p.nextToken()
+	if p.isPostfixOperator(expression.Token) {
+		return left // i++ and i-- have the value of i
+	}
 	expression.Right = p.parseExpression(precedence)
 
 	return expression
+}
+
+// isPostfixOperator tells whether first and the current token form a ++ or --
+// with no operand behind it.
+func (p *ContextAwareParser) isPostfixOperator(first Token) bool {
+	second := p.currentToken
+	if (first.Type != TOKEN_PLUS && first.Type != TOKEN_MINUS) || second.Type != first.Type ||
+		second.Line != first.Line || second.Column != first.Column+1 {
+		return false
+	}
+	switch p.peekToken.Type {
+	case TOKEN_EOF, TOKEN_COMMENT, TOKEN_COMMENT_BLOCK, TOKEN_RBRACE, TOKEN_RPAREN, TOKEN_RBRACKET, TOKEN_COMMA, TOKEN_SEMICOLON:
+		return true
+	}
+	return p.peekToken.Line != second.Line
 }
 
 // parseCallExpression parses function calls
@@ -1998,6 +2025,47 @@ func blockEndLine(block *BlockStatement) int {
 	return block.EndToken.Line - 1
 }
 
+// documentOf returns the document a token comes from. Only the tokens of a
+// translation unit carry one.
+func documentOf(token Token, scope *Scope) string {
+	if token.File != "" {
+		return token.File
+	}
+	return scope.Uri
+}
+
+// buildBlockScope builds the scope of a block that belongs to no named
+// directive (manual 4.3). previous is the statement in front of it: a label
+// there names the scope, and some directives share the surrounding one.
+func (sb *scopeBuilder) buildBlockScope(block *BlockStatement, previous Statement, currentScope *Scope) {
+	name := "{}"
+	switch node := previous.(type) {
+	case *LabelStatement:
+		if node.Token.Type == TOKEN_LABEL && node.Name != nil {
+			name = normalizeLabel(node.Name.Value)
+		}
+	case *DirectiveStatement:
+		if ctx := GetProcessorContext(); ctx != nil {
+			if info := ctx.GetDirectiveInfo(strings.ToLower(node.Token.Literal)); info != nil && info.SharesScope {
+				sb.buildScope(block.Statements, currentScope)
+				return
+			}
+		}
+	}
+
+	scope := NewRootScope(documentOf(block.Token, currentScope))
+	scope.Name = name
+	scope.Range = Range{
+		Start: Position{Line: block.Token.Line - 1, Character: block.Token.Column - 1},
+		End:   Position{Line: blockEndLine(block), Character: block.EndToken.Column},
+	}
+	sb.buildScope(block.Statements, scope)
+	if len(scope.Symbols) > 0 || len(scope.Children) > 0 {
+		currentScope.AddChildScope(scope)
+		block.Scope = scope
+	}
+}
+
 // buildScopeFromAST walks the AST and builds the Scope/Symbol tree.
 func buildScopeFromAST(program *Program, uri string) (*Scope, []Diagnostic) {
 	rootScope := NewRootScope(uri)
@@ -2017,7 +2085,7 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 		return
 	}
 
-	for _, statement := range statements {
+	for i, statement := range statements {
 		if statement == nil {
 			log.Debug("buildScope: Encountered a nil statement, skipping.")
 			continue
@@ -2027,6 +2095,13 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 		case *InstructionStatement:
 			// Skip - instructions don't create symbols
 			continue
+
+		case *BlockStatement:
+			var previous Statement
+			if i > 0 {
+				previous = statements[i-1]
+			}
+			sb.buildBlockScope(stmt, previous, currentScope)
 
 		case *LabelStatement:
 			if stmt.Name == nil {
@@ -2197,14 +2272,14 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 							Parent:   currentScope,
 							Children: make([]*Scope, 0),
 							Symbols:  make(map[string]*Symbol),
-							Uri:      currentScope.Uri,
+							Uri:      documentOf(stmt.Token, currentScope),
 							Range: Range{
 								Start: Position{Line: stmt.Name.Token.Line - 1, Character: stmt.Name.Token.Column - 1},
 								End:   Position{Line: endLine, Character: endChar},
 							},
 						}
 						currentScope.AddChildScope(nsScope)
-					} else if endLine > nsScope.Range.End.Line {
+					} else if nsScope.Uri == documentOf(stmt.Token, currentScope) && endLine > nsScope.Range.End.Line {
 						nsScope.Range.End = Position{Line: endLine, Character: endChar}
 					}
 					sb.buildScope(stmt.Block.Statements, nsScope)
@@ -2217,7 +2292,7 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 						Parent:   currentScope,
 						Children: make([]*Scope, 0),
 						Symbols:  make(map[string]*Symbol),
-						Uri:      currentScope.Uri,
+						Uri:      documentOf(stmt.Token, currentScope),
 						Range: Range{
 							Start: Position{Line: stmt.Token.Line - 1, Character: stmt.Token.Column - 1},
 							End:   Position{Line: blockEndLine(stmt.Block), Character: 0},

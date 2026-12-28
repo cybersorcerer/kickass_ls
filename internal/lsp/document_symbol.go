@@ -78,6 +78,12 @@ func convertScopeToDocumentSymbols(scope *Scope, uri string, ranges clientRanges
 			endLine = 999999 // Use large number instead of -1 for EOF
 		}
 
+		// The selection has to lie inside the range, or the client rejects it
+		nameEnd := child.Range.Start.Character + len(child.Name)
+		if child.Range.End.Character > 0 && child.Range.End.Line == child.Range.Start.Line {
+			nameEnd = min(nameEnd, child.Range.End.Character)
+		}
+
 		childSymbol := DocumentSymbol{
 			Name: child.Name,
 			Kind: toDocumentSymbolKind(Namespace),
@@ -87,7 +93,7 @@ func convertScopeToDocumentSymbols(scope *Scope, uri string, ranges clientRanges
 			}),
 			SelectionRange: ranges.convert(uri, Range{
 				Start: child.Range.Start,
-				End:   Position{Line: child.Range.Start.Line, Character: child.Range.Start.Character + len(child.Name)},
+				End:   Position{Line: child.Range.Start.Line, Character: nameEnd},
 			}),
 			Children: convertScopeToDocumentSymbols(child, uri, ranges),
 		}

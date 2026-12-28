@@ -131,9 +131,12 @@ type KickDirectiveInfo struct {
 	// the surrounding control flow, so a dead code region does extend into
 	// them. Every other directive is assembler-time or data and stays valid
 	// wherever it appears.
-	FlowDependent bool                `json:"flow_dependent,omitempty"`
-	Category      string              `json:"category,omitempty"` // "data", "flow", "pre", etc.
-	SourceType    StatementSourceType `json:"-"`                  // Which table this came from
+	FlowDependent bool `json:"flow_dependent,omitempty"`
+	// SharesScope marks the directives whose block adds its symbols to the
+	// surrounding scope. Every other block is a scope of its own.
+	SharesScope bool                `json:"shares_scope,omitempty"`
+	Category    string              `json:"category,omitempty"` // "data", "flow", "pre", etc.
+	SourceType  StatementSourceType `json:"-"`                  // Which table this came from
 }
 
 // FunctionInfo represents a Kick Assembler built-in function

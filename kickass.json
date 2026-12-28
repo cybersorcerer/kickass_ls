@@ -351,6 +351,7 @@
     },
     {
       "directive": ".define",
+      "shares_scope": true,
       "description": "Executes a block of directives in 'functionmode' (faster) to define values. In functionmode, only non-byte-generating directives are allowed. This is useful for defining many constants or variables efficiently.",
       "signature": ".define width, height {...}",
       "examples": [
@@ -468,6 +469,7 @@
     },
     {
       "directive": ".modify",
+      "shares_scope": true,
       "description": "Modifies the output of a codeblock using the given modifier. Unlike .filemodify which affects the whole file, .modify only affects the enclosed code block.",
       "signature": ".modify modifier(args) {...}",
       "examples": [
@@ -496,6 +498,7 @@
     },
     {
       "directive": ".pseudopc",
+      "shares_scope": true,
       "flow_dependent": true,
       "description": "Sets the program counter to something else than the actual memory position. This is useful when code will be relocated at runtime to a different address than where it is initially loaded.",
       "signature": ".pseudopc address {...}",
@@ -550,6 +553,7 @@
     },
     {
       "directive": ".zp",
+      "shares_scope": true,
       "flow_dependent": true,
       "description": "Marks unresolved labels as being in the zeropage. This allows the assembler to use the more efficient zeropage addressing mode for labels whose address is not yet known at the time of use.",
       "signature": ".zp { ... }",

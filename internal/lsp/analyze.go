@@ -3,6 +3,7 @@ package lsp
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,7 @@ type ForwardReference struct {
 	Direction    rune   // '+' for forward, '-' for backward (only for multi-labels)
 	Skip         int    // How many labels to skip: 1 for "!loop+", 3 for "!+++"
 	URI          string // Document the reference occurs in
+	Namespace    string // Namespace or block the reference occurs in
 }
 
 // MacroDefinition represents a macro with enhanced analysis
@@ -98,21 +100,44 @@ func (ctx *AnalysisContext) getQualifiedLabelName(label string) string {
 	return ctx.CurrentNamespace + "." + label
 }
 
-// lookupLabel searches for a label in the current namespace first, then globally
+// visibleNames returns the names a label may be stored under when it is used in
+// the current namespace or block: from the innermost scope to the outermost.
+func (ctx *AnalysisContext) visibleNames(label string) []string {
+	var names []string
+	for outer := ctx.CurrentNamespace; outer != ""; {
+		names = append(names, outer+"."+label)
+		outer = outer[:max(strings.LastIndex(outer, "."), 0)]
+	}
+	return append(names, label)
+}
+
+// enterScope makes name the current namespace and returns the function that
+// leaves it again.
+func (ctx *AnalysisContext) enterScope(name string) func() {
+	outer := ctx.CurrentNamespace
+	ctx.CurrentNamespace = ctx.getQualifiedLabelName(name)
+	return func() { ctx.CurrentNamespace = outer }
+}
+
+// enterBlock enters the scope of a block, if it has one of its own.
+func (ctx *AnalysisContext) enterBlock(block *BlockStatement) func() {
+	if block.Scope == nil {
+		return func() {}
+	}
+	name := block.Scope.Name
+	if name == "{}" {
+		name = fmt.Sprintf("{%p}", block.Scope) // unnamed, must not be mixed up with another one
+	}
+	return ctx.enterScope(name)
+}
+
+// lookupLabel searches for a label in the current scope first, then outwards
 func (ctx *AnalysisContext) lookupLabel(label string) (*Symbol, bool) {
-	// First try with namespace prefix (current namespace)
-	if ctx.CurrentNamespace != "" {
-		qualifiedName := ctx.CurrentNamespace + "." + label
-		if symbol, found := ctx.DefinedLabels[qualifiedName]; found {
+	for _, name := range ctx.visibleNames(label) {
+		if symbol, found := ctx.DefinedLabels[name]; found {
 			return symbol, true
 		}
 	}
-
-	// Then try global scope (no prefix)
-	if symbol, found := ctx.DefinedLabels[label]; found {
-		return symbol, true
-	}
-
 	return nil, false
 }
 
@@ -138,21 +163,14 @@ func multiLabelSkipCount(literal string) int {
 // skip: how many matching instances to step over, 1 being the nearest one
 // Returns the appropriate instance or nil if not found
 func (ctx *AnalysisContext) lookupMultiLabel(label string, direction rune, fromPC int64, skip int) (*Symbol, bool) {
-	// Try with namespace prefix first
+	// All instances of the enclosing scopes are visible
 	var instances []*Symbol
-	if ctx.CurrentNamespace != "" {
-		qualifiedName := ctx.CurrentNamespace + "." + label
-		if inst, found := ctx.DefinedMultiLabels[qualifiedName]; found {
-			instances = inst
-		}
+	for _, name := range ctx.visibleNames(label) {
+		instances = append(instances, ctx.DefinedMultiLabels[name]...)
 	}
-
-	// Fall back to global scope if not found in namespace
-	if instances == nil {
-		if inst, found := ctx.DefinedMultiLabels[label]; found {
-			instances = inst
-		}
-	}
+	sort.SliceStable(instances, func(i, j int) bool {
+		return instances[i].Address < instances[j].Address
+	})
 
 	if len(instances) == 0 {
 		return nil, false
@@ -191,22 +209,15 @@ func (ctx *AnalysisContext) lookupMultiLabel(label string, direction rune, fromP
 	return nil, false
 }
 
-// getAllMultiLabelInstances returns all instances of a multi-label (for "Find All Definitions")
+// getAllMultiLabelInstances returns the instances of a multi-label in every scope (for "Find All Definitions")
 func (ctx *AnalysisContext) getAllMultiLabelInstances(label string) ([]*Symbol, bool) {
-	// Try with namespace prefix first
-	if ctx.CurrentNamespace != "" {
-		qualifiedName := ctx.CurrentNamespace + "." + label
-		if instances, found := ctx.DefinedMultiLabels[qualifiedName]; found {
-			return instances, true
+	var all []*Symbol
+	for name, instances := range ctx.DefinedMultiLabels {
+		if name == label || strings.HasSuffix(name, "."+label) {
+			all = append(all, instances...)
 		}
 	}
-
-	// Fall back to global scope
-	if instances, found := ctx.DefinedMultiLabels[label]; found {
-		return instances, true
-	}
-
-	return nil, false
+	return all, len(all) > 0
 }
 
 // NewC64MemoryMap creates the C64 memory map from the areas of c64memory.json.
@@ -399,6 +410,10 @@ func (a *SemanticAnalyzer) pass1AddressCalculation(statements []Statement) {
 				// Pass 1: Only calculate address, no enhanced analysis (to avoid duplicate diagnostics)
 				a.calculateInstructionAddress(stmt)
 			}
+		case *BlockStatement:
+			leave := a.context.enterBlock(stmt)
+			a.pass1AddressCalculation(stmt.Statements)
+			leave()
 		case *DirectiveStatement:
 			if stmt != nil {
 				a.processDirectivePass1(stmt) // Use Pass 1 version
@@ -455,7 +470,9 @@ func (a *SemanticAnalyzer) pass1AddressCalculation(statements []Statement) {
 
 // Pass 2: Forward reference resolution
 func (a *SemanticAnalyzer) pass2ForwardReferenceResolution() {
+	defer func(outer string) { a.context.CurrentNamespace = outer }(a.context.CurrentNamespace)
 	for _, ref := range a.context.ForwardRefs {
+		a.context.CurrentNamespace = ref.Namespace
 		var symbol *Symbol
 		var found bool
 
@@ -472,6 +489,10 @@ func (a *SemanticAnalyzer) pass2ForwardReferenceResolution() {
 				// Use the stored PC from when the branch instruction was processed
 				distance := symbol.Address - (ref.PC + 2) // +2 because branches are relative to PC+2
 				if distance < -128 || distance > 127 {
+					message := fmt.Sprintf("Branch distance %d out of range (-128 to +127)", distance)
+					if distance > 0 {
+						message = "Forward reference: " + message
+					}
 					// Create a diagnostic at the reference position
 					diagnostic := Diagnostic{
 						Severity: SeverityError,
@@ -479,7 +500,7 @@ func (a *SemanticAnalyzer) pass2ForwardReferenceResolution() {
 							Start: ref.Position,
 							End:   Position{Line: ref.Position.Line, Character: ref.Position.Character + len(ref.SymbolName)},
 						},
-						Message: fmt.Sprintf("Forward reference: Branch distance %d out of range (-128 to +127)", distance),
+						Message: message,
 						Source:  "enhanced-analyzer",
 						URI:     ref.URI,
 					}
@@ -524,6 +545,13 @@ func (a *SemanticAnalyzer) walkStatement(stmt Statement, currentScope *Scope) {
 		if node != nil {
 			a.walkExpression(node.Expression, currentScope)
 		}
+	case *BlockStatement:
+		if node.Scope != nil {
+			currentScope = node.Scope
+		}
+		leave := a.context.enterBlock(node)
+		a.walkStatements(node.Statements, currentScope)
+		leave()
 	case *DirectiveStatement:
 		// Process the directive for semantic analysis
 		a.processDirective(node)
@@ -568,6 +596,12 @@ func (a *SemanticAnalyzer) walkExpression(expr Expression, currentScope *Scope) 
 	case *Identifier:
 		if symbol, found := currentScope.FindSymbol(node.Value); found {
 			symbol.UsageCount++
+			// "block.label" also uses the label that names the block
+			if scopeName, _, qualified := strings.Cut(node.Value, "."); qualified {
+				if label, found := currentScope.FindSymbol(scopeName); found && label.Kind == Label {
+					label.UsageCount++
+				}
+			}
 		}
 	case *PrefixExpression:
 		if node.Right != nil {
@@ -979,6 +1013,7 @@ func (a *SemanticAnalyzer) validateBranchDistancePass1(operand Expression, token
 						IsMultiLabel: true,
 						Direction:    direction,
 						Skip:         skip,
+						Namespace:    a.context.CurrentNamespace,
 					})
 				} else {
 					// Backward multi-label not found - error
@@ -986,8 +1021,9 @@ func (a *SemanticAnalyzer) validateBranchDistancePass1(operand Expression, token
 				}
 			}
 		} else {
-			// Regular label lookup
-			if symbol, found := a.context.lookupLabel(normalizeLabel(ident.Value)); found {
+			// Regular label lookup. A label further out may still be hidden by one
+			// that follows in the current scope, so only the latter is final here.
+			if symbol, found := a.context.DefinedLabels[a.context.getQualifiedLabelName(normalizeLabel(ident.Value))]; found {
 				// Calculate branch distance (branch instruction PC + 2 is the base)
 				distance := symbol.Address - (a.context.CurrentPC + 2)
 				if distance < -128 || distance > 127 {
@@ -1001,6 +1037,7 @@ func (a *SemanticAnalyzer) validateBranchDistancePass1(operand Expression, token
 					Context:    "branch",
 					PC:         a.context.CurrentPC, // Store the PC where the branch instruction is
 					URI:        token.File,
+					Namespace:  a.context.CurrentNamespace,
 				})
 			}
 		}
@@ -2010,11 +2047,26 @@ func (a *SemanticAnalyzer) pass4DeadCodeDetection(statements []Statement) {
 	a.analyzeControlFlowWithVisited(statements, visited)
 }
 
+// flattenBlocks puts the statements of plain blocks in line. A block is only a
+// scope for names, the program runs straight through it.
+func flattenBlocks(statements []Statement) []Statement {
+	var flat []Statement
+	for _, statement := range statements {
+		if block, ok := statement.(*BlockStatement); ok {
+			flat = append(flat, flattenBlocks(block.Statements)...)
+		} else {
+			flat = append(flat, statement)
+		}
+	}
+	return flat
+}
+
 // analyzeControlFlowWithVisited detects unreachable code with duplicate prevention
 func (a *SemanticAnalyzer) analyzeControlFlowWithVisited(statements []Statement, visited map[Statement]bool) {
 	if statements == nil {
 		return
 	}
+	statements = flattenBlocks(statements)
 
 	for i, stmt := range statements {
 		if stmt == nil {
@@ -2249,7 +2301,7 @@ func (a *SemanticAnalyzer) addDeadCodeWarningsForIfBlock(node *DirectiveStatemen
 	log.Debug("addDeadCodeWarningsForIfBlock: processing %d statements in dead block", len(node.Block.Statements))
 
 	// Warn about each statement in the dead code block
-	for _, stmt := range node.Block.Statements {
+	for _, stmt := range flattenBlocks(node.Block.Statements) {
 		if stmt == nil {
 			continue
 		}

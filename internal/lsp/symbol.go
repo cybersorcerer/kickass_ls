@@ -117,27 +117,22 @@ func (s *Scope) AddChildScope(child *Scope) {
 // FindSymbol searches for a symbol, starting in the current scope and then recursively in parent scopes.
 // It also handles qualified names (e.g., namespace.symbol).
 func (s *Scope) FindSymbol(name string) (*Symbol, bool) {
-	parts := strings.Split(name, ".")
+	parts := strings.Split(normalizeLabel(name), ".")
 
-	if len(parts) > 1 {
-		// Qualified name
-		namespaceName := parts[0]
-		symbolName := parts[1]
-
-		// Find the namespace scope
-		if nsScope := s.FindNamespace(normalizeLabel(namespaceName)); nsScope != nil {
-			// Search for the symbol within the namespace scope
-			if symbol, ok := nsScope.Symbols[normalizeLabel(symbolName)]; ok {
-				return symbol, true
+	for scope := s; scope != nil; scope = scope.Parent {
+		inner, rest := scope, parts
+		for len(rest) > 1 {
+			next := inner.FindNamespace(rest[0])
+			if next == nil {
+				break
 			}
+			inner, rest = next, rest[1:]
 		}
-	} else {
-		// Unqualified name
-		if symbol, ok := s.Symbols[normalizeLabel(name)]; ok {
+		if len(parts) > 1 && inner == scope {
+			continue // not the name of a scope in here
+		}
+		if symbol, ok := inner.Symbols[rest[0]]; ok {
 			return symbol, true
-		}
-		if s.Parent != nil {
-			return s.Parent.FindSymbol(name)
 		}
 	}
 
@@ -161,10 +156,15 @@ func (s *Scope) FindAllVisibleSymbols(lineNumber int) []*Symbol {
 	// Find the innermost scope that encloses the current line number
 	currentScope := s.findInnermostScope(lineNumber)
 
-	// Collect symbols from the current scope up to the root
+	// Collect symbols from the current scope up to the root. A name in an inner
+	// scope hides the same name further out.
+	seen := map[string]bool{}
 	for scope := currentScope; scope != nil; scope = scope.Parent {
-		for _, symbol := range scope.Symbols {
-			visibleSymbols = append(visibleSymbols, symbol)
+		for name, symbol := range scope.Symbols {
+			if !seen[name] {
+				seen[name] = true
+				visibleSymbols = append(visibleSymbols, symbol)
+			}
 		}
 	}
 
@@ -186,18 +186,47 @@ func (s *Scope) findInnermostScope(lineNumber int) *Scope {
 	return s // No more specific child scope found, so this is the innermost one
 }
 
+// scopeAt finds the innermost scope around a position of a document. The scopes
+// of a translation unit come from several documents, so the lines alone do not
+// tell them apart.
+func (s *Scope) scopeAt(uri string, pos Position) *Scope {
+	for _, child := range s.Children {
+		start, end := child.Range.Start, child.Range.End
+		if child.Uri != uri || pos.Line < start.Line || pos.Line > end.Line {
+			continue
+		}
+		if pos.Line == start.Line && pos.Character < start.Character {
+			continue
+		}
+		// The end of a macro or function is only known by its line
+		if pos.Line == end.Line && end.Character > 0 && pos.Character > end.Character {
+			continue
+		}
+		return child.scopeAt(uri, pos)
+	}
+	return s
+}
+
+// contains tells whether other is this scope or lies inside it.
+func (s *Scope) contains(other *Scope) bool {
+	for ; other != nil; other = other.Parent {
+		if other == s {
+			return true
+		}
+	}
+	return false
+}
+
 // Reference represents a reference to a symbol in the code
 type Reference struct {
 	Position Position `json:"position"`
 	Uri      string   `json:"uri"`
 }
 
-// FindAllReferences finds all references to a symbol in the document
-func (s *Scope) FindAllReferences(symbolName, documentText, uri string) []Location {
+// FindAllReferences finds all references to a symbol in the document. s is the
+// root of the symbol tree.
+func (s *Scope) FindAllReferences(symbol *Symbol, documentText, uri string) []Location {
 	references := []Location{}
-
-	// Normalize the symbol name
-	normalizedName := normalizeLabel(symbolName)
 
 	// Split document into lines for searching. A name in a comment or in a
 	// string is no reference.
@@ -207,7 +236,19 @@ func (s *Scope) FindAllReferences(symbolName, documentText, uri string) []Locati
 	// Search through all lines
 	for lineNum, line := range lines {
 		// Find all occurrences of the symbol in this line
-		references = append(references, findReferencesInLine(line, lineNum, normalizedName, uri)...)
+		for _, reference := range findReferencesInLine(line, lineNum, symbol.Name, uri) {
+			// The same name may mean another symbol here. Look it up with the
+			// scope names in front of it, as in "block.label".
+			start := reference.Range.Start
+			first := start.Character
+			for first > 0 && isWordChar(line[first-1]) {
+				first--
+			}
+			name := line[first:start.Character] + symbol.Name
+			if found, ok := s.scopeAt(uri, start).FindSymbol(name); ok && found == symbol {
+				references = append(references, reference)
+			}
+		}
 	}
 
 	return references
@@ -248,14 +289,15 @@ func findReferencesInLine(line string, lineNum int, symbolName, uri string) []Lo
 	return references
 }
 
-// isCompleteWord checks if the found text is a complete word and not part of another identifier
+// isCompleteWord checks if the found text is a complete word and not part of another identifier.
+// The parts of a qualified name like "block.label" are words of their own.
 func isCompleteWord(line string, startPos, length int) bool {
 	endPos := startPos + length
 
 	// Check character before (if exists)
 	if startPos > 0 {
 		charBefore := line[startPos-1]
-		if isWordChar(charBefore) {
+		if charBefore != '.' && isWordChar(charBefore) {
 			return false
 		}
 	}
@@ -263,7 +305,7 @@ func isCompleteWord(line string, startPos, length int) bool {
 	// Check character after (if exists)
 	if endPos < len(line) {
 		charAfter := line[endPos]
-		if isWordChar(charAfter) {
+		if charAfter != '.' && isWordChar(charAfter) {
 			return false
 		}
 	}

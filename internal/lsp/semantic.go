@@ -63,7 +63,11 @@ func generateSemanticTokens(uri string, text string) []int {
 		char = positionToClient(lines, Position{Line: line, Character: char}).Character
 
 		// Get semantic token type
-		tokenType, modifiers := getSemanticTokenType(token, tree)
+		scope := tree
+		if scope != nil {
+			scope = tree.scopeAt(uri, Position{Line: line, Character: token.Column - 1})
+		}
+		tokenType, modifiers := getSemanticTokenType(token, scope)
 		if tokenType == -1 {
 			// Skip this token - don't update lastEmitted positions
 			continue
@@ -219,7 +223,7 @@ func getTokenTypeForSymbol(kind SymbolKind) int {
 	switch kind {
 	case Constant:
 		return SemanticTokenVariable
-	case Variable:
+	case Variable, Parameter:
 		return SemanticTokenVariable
 	case Label:
 		return SemanticTokenLabel

@@ -302,7 +302,7 @@ func hover(uri string, lineNum, charNum int) *Hover {
 	// Resolve from the innermost scope covering the cursor: FindSymbol walks up
 	// to the parents, so starting at the root never sees anything local to a
 	// namespace or a function body.
-	scopeAtCursor := symbolTree.findInnermostScope(lineNum)
+	scopeAtCursor := symbolTree.scopeAt(uri, Position{Line: lineNum, Character: charNum})
 	symbol, found := scopeAtCursor.FindSymbol(normalizeLabel(word))
 	if !found {
 		return nil
@@ -443,13 +443,13 @@ func references(uri string, lineNum, charNum int, includeDeclaration bool) []Loc
 	log.Debug("textDocument/references: Regular symbol, normalizedWord='%s'", normalizedWord)
 
 	// First check if the symbol exists
-	symbol, found := symbolTree.FindSymbol(normalizedWord)
+	symbol, found := symbolTree.scopeAt(uri, Position{Line: lineNum, Character: charNum}).FindSymbol(normalizedWord)
 	if !found {
 		log.Debug("Regular symbol '%s' not found for references", token)
 		return nil
 	}
 	// Find all references to this symbol
-	refs := referencesInUnit(symbolTree, normalizedWord, uri, text)
+	refs := referencesInUnit(symbolTree, symbol, uri, text)
 	log.Debug("Found %d references for regular symbol '%s'", len(refs), token)
 
 	if includeDeclaration || len(refs) == 0 {
