@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"c64.nvim/internal/log"
@@ -59,13 +60,15 @@ type Position struct {
 type Symbol struct {
 	Name       string
 	Kind       SymbolKind
-	Value      string   // e.g., the value of a constant
-	Position   Position // The position of the definition
-	URI        string   // Document the definition lives in, for cross file jumps
-	Scope      *Scope   // The scope in which the symbol is defined
-	Params     []string // For functions and macros
-	Signature  string   // For functions and macros
-	UsageCount int      // To track references
+	Value      string          // e.g., the value of a constant
+	Position   Position        // The position of the definition
+	URI        string          // Document the definition lives in, for cross file jumps
+	Scope      *Scope          // The scope in which the symbol is defined
+	Params     []string        // For functions and macros
+	Optional   map[string]bool // Parameters of a pseudocommand that may be missing
+	Signature  string          // For functions and macros
+	UsageCount int             // To track references
+	Branch     string          // the branches of #if around the definition
 	// Enhanced semantic analysis fields
 	Address   int64      // Memory address of symbol (for labels, constants)
 	Size      int64      // Size in bytes (for data symbols)
@@ -75,6 +78,7 @@ type Symbol struct {
 // Scope represents a scope (e.g., a file, a namespace, or a function).
 type Scope struct {
 	Name     string
+	IsBody   bool // body of a function, macro or pseudocommand, not reachable by name
 	Parent   *Scope
 	Children []*Scope
 	Symbols  map[string]*Symbol
@@ -98,13 +102,34 @@ func NewRootScope(uri string) *Scope {
 	}
 }
 
+// symbolKey returns the key a symbol is stored under. Functions, macros and
+// pseudocommands live apart from each other and from all other names, and
+// functions may share a name if the number of their parameters differs.
+func symbolKey(symbol *Symbol) string {
+	switch symbol.Kind {
+	case Function:
+		return fmt.Sprintf("%s(%d)", symbol.Name, len(symbol.Params))
+	case Macro:
+		return symbol.Name + "()"
+	case PseudoCommand:
+		return symbol.Name + ":"
+	}
+	return symbol.Name
+}
+
 // AddSymbol adds a symbol to the scope.
 func (s *Scope) AddSymbol(symbol *Symbol) error {
-	if existing, exists := s.Symbols[symbol.Name]; exists {
+	key := symbolKey(symbol)
+	if existing, exists := s.Symbols[key]; exists {
+		if existing.Branch != symbol.Branch {
+			// Only one of them may be assembled; the conditions are not
+			// evaluated. The first one stands for both.
+			return nil
+		}
 		return fmt.Errorf("symbol '%s' already defined in this scope (originally defined at line %d)", symbol.Name, existing.Position.Line+1)
 	}
 	log.Debug("Adding symbol '%s' to scope '%s'", symbol.Name, s.Name)
-	s.Symbols[symbol.Name] = symbol
+	s.Symbols[key] = symbol
 	return nil
 }
 
@@ -115,9 +140,47 @@ func (s *Scope) AddChildScope(child *Scope) {
 }
 
 // FindSymbol searches for a symbol, starting in the current scope and then recursively in parent scopes.
-// It also handles qualified names (e.g., namespace.symbol).
+// It also handles qualified names (e.g., namespace.symbol). Functions, macros
+// and pseudocommands are only found if nothing else has the name.
 func (s *Scope) FindSymbol(name string) (*Symbol, bool) {
-	parts := strings.Split(normalizeLabel(name), ".")
+	name = normalizeLabel(name)
+	if symbol := s.search(name, func(scope *Scope, name string) *Symbol { return scope.Symbols[name] }); symbol != nil {
+		return symbol, true
+	}
+	for _, kind := range []SymbolKind{Function, Macro, PseudoCommand} {
+		if symbol, found := s.FindCallable(name, kind, -1); found {
+			return symbol, true
+		}
+	}
+	return nil, false
+}
+
+// FindCallable searches like FindSymbol, but only for functions, macros or
+// pseudocommands. Of functions with the same name the one with the given number
+// of parameters is preferred.
+func (s *Scope) FindCallable(name string, kind SymbolKind, args int) (*Symbol, bool) {
+	symbol := s.search(name, func(scope *Scope, name string) *Symbol {
+		return scope.Symbols[symbolKey(&Symbol{Name: name, Kind: kind, Params: make([]string, max(args, 0))})]
+	})
+	if symbol == nil && kind == Function {
+		symbol = s.search(name, func(scope *Scope, name string) *Symbol {
+			var first *Symbol
+			for _, candidate := range scope.Symbols {
+				if candidate.Kind == Function && candidate.Name == name &&
+					(first == nil || len(candidate.Params) < len(first.Params)) {
+					first = candidate
+				}
+			}
+			return first
+		})
+	}
+	return symbol, symbol != nil
+}
+
+// search walks from the current scope outwards until pick returns a symbol. For
+// a qualified name pick gets the scope named by its front parts.
+func (s *Scope) search(name string, pick func(scope *Scope, name string) *Symbol) *Symbol {
+	parts := strings.Split(name, ".")
 
 	for scope := s; scope != nil; scope = scope.Parent {
 		inner, rest := scope, parts
@@ -131,18 +194,88 @@ func (s *Scope) FindSymbol(name string) (*Symbol, bool) {
 		if len(parts) > 1 && inner == scope {
 			continue // not the name of a scope in here
 		}
-		if symbol, ok := inner.Symbols[rest[0]]; ok {
-			return symbol, true
+		if symbol := pick(inner, rest[0]); symbol != nil {
+			return symbol
 		}
 	}
 
-	return nil, false
+	return nil
+}
+
+// statementStart matches what may stand in front of a statement on its line:
+// braces and labels.
+var statementStart = regexp.MustCompile(`^(?:.*[{}])?\s*(?:[!@]?\w*:\s*)*$`)
+
+// findUsed finds the symbol meant by name at column char of line. The text
+// around it tells a function, macro or pseudocommand from other symbols with the
+// same name. s is the scope around the position.
+func (s *Scope) findUsed(line string, char int, name string) (*Symbol, bool) {
+	start, end := min(char, len(line)), min(char, len(line))
+	for start > 0 && isWordChar(line[start-1]) {
+		start--
+	}
+	for end < len(line) && isWordChar(line[end]) {
+		end++
+	}
+	before, behind := strings.TrimSuffix(line[:start], "@"), strings.TrimLeft(line[end:], " \t")
+	if before != line[:start] {
+		for s.Parent != nil {
+			s = s.Parent // '@' names the root scope
+		}
+	}
+
+	name = normalizeLabel(name)
+	kind, args := UnknownSymbol, -1
+	words := strings.Fields(strings.ToLower(before))
+	switch {
+	case len(words) > 0 && words[len(words)-1] == ".pseudocommand":
+		kind = PseudoCommand
+	case len(words) > 0 && words[len(words)-1] == ".macro":
+		kind = Macro
+	case strings.HasPrefix(behind, "(") && !statementStart.MatchString(before):
+		kind, args = Function, countArguments(behind)
+	case strings.HasPrefix(line[end:], "("):
+		kind = Macro
+	case !strings.HasPrefix(line[end:], ":") && statementStart.MatchString(before):
+		kind = PseudoCommand
+	}
+	if kind != UnknownSymbol {
+		if symbol, found := s.FindCallable(name, kind, args); found {
+			return symbol, true
+		}
+	}
+	return s.FindSymbol(name)
+}
+
+// countArguments counts the arguments in the parentheses text starts with.
+func countArguments(text string) int {
+	text, _ = blankComments(text, true)
+	depth, commas := 0, 0
+	for i, c := range text {
+		switch c {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+			if depth == 0 {
+				if strings.TrimSpace(text[1:i]) == "" {
+					return 0
+				}
+				return commas + 1
+			}
+		case ',':
+			if depth == 1 {
+				commas++
+			}
+		}
+	}
+	return commas + 1
 }
 
 // FindNamespace searches for a namespace scope with the given name.
 func (s *Scope) FindNamespace(name string) *Scope {
 	for _, child := range s.Children {
-		if child.Name == name {
+		if child.Name == name && !child.IsBody {
 			return child
 		}
 	}
@@ -245,7 +378,7 @@ func (s *Scope) FindAllReferences(symbol *Symbol, documentText, uri string) []Lo
 				first--
 			}
 			name := line[first:start.Character] + symbol.Name
-			if found, ok := s.scopeAt(uri, start).FindSymbol(name); ok && found == symbol {
+			if found, ok := s.scopeAt(uri, start).findUsed(line, start.Character, name); ok && found == symbol {
 				references = append(references, reference)
 			}
 		}

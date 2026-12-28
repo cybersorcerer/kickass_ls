@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -74,6 +75,40 @@ type AnalysisContext struct {
 	CurrentNamespace    string                      // Current namespace context for label resolution
 	NamespaceStack      []string                    // Stack for nested namespaces
 	PreprocessorIfDepth int                         // Nesting depth for #if/#endif matching
+	branchPCs           []branchPC                  // the open #if blocks
+}
+
+// branchPC holds the addresses of an #if block while its branches are measured.
+type branchPC struct {
+	start, shortest int64
+	complete        bool // there is an #else
+}
+
+// measureBranches lets every branch of an #if block start at the same address.
+// Which one is assembled is not known. Behind the block the shortest one counts,
+// so that no branch distance is reported that may be fine.
+func (ctx *AnalysisContext) measureBranches(directive string) {
+	if directive == "#if" {
+		ctx.branchPCs = append(ctx.branchPCs, branchPC{start: ctx.CurrentPC, shortest: math.MaxInt64})
+		return
+	}
+	last := len(ctx.branchPCs) - 1
+	if last < 0 {
+		return
+	}
+	block := &ctx.branchPCs[last]
+	switch directive {
+	case "#elif", "#else":
+		block.shortest = min(block.shortest, ctx.CurrentPC)
+		block.complete = block.complete || directive == "#else"
+		ctx.CurrentPC = block.start
+	case "#endif":
+		ctx.CurrentPC = min(block.shortest, ctx.CurrentPC)
+		if !block.complete {
+			ctx.CurrentPC = min(ctx.CurrentPC, block.start)
+		}
+		ctx.branchPCs = ctx.branchPCs[:last]
+	}
 }
 
 // NewAnalysisContext creates a new enhanced analysis context
@@ -98,6 +133,15 @@ func (ctx *AnalysisContext) getQualifiedLabelName(label string) string {
 		return label
 	}
 	return ctx.CurrentNamespace + "." + label
+}
+
+// definedName returns the name a definition is stored under. A name marked with
+// '@' belongs to the root scope.
+func (ctx *AnalysisContext) definedName(name string, root bool) string {
+	if root {
+		return name
+	}
+	return ctx.getQualifiedLabelName(name)
 }
 
 // visibleNames returns the names a label may be stored under when it is used in
@@ -197,7 +241,7 @@ func (ctx *AnalysisContext) lookupMultiLabel(label string, direction rune, fromP
 		// Backward: step over instances before fromPC
 		remaining := skip
 		for i := len(instances) - 1; i >= 0; i-- {
-			if instances[i].Address < fromPC {
+			if instances[i].Address <= fromPC { // the label may stand right in front
 				remaining--
 				if remaining == 0 {
 					return instances[i], true
@@ -390,7 +434,7 @@ func (a *SemanticAnalyzer) pass1AddressCalculation(statements []Statement) {
 						},
 					}
 
-					qualifiedName := a.context.getQualifiedLabelName(normalizeLabel(stmt.Name.Value))
+					qualifiedName := a.context.definedName(normalizeLabel(stmt.Name.Value), stmt.Root)
 
 					if isMultiLabel {
 						symbol.Kind = MultiLabel
@@ -417,6 +461,7 @@ func (a *SemanticAnalyzer) pass1AddressCalculation(statements []Statement) {
 		case *DirectiveStatement:
 			if stmt != nil {
 				a.processDirectivePass1(stmt) // Use Pass 1 version
+				a.context.measureBranches(strings.ToLower(stmt.Token.Literal))
 				if stmt.Block != nil && stmt.Block.Statements != nil {
 					// Check if this is a macro, function, or pseudocommand (templates, not executable code)
 					directiveName := strings.ToLower(stmt.Token.Literal)
@@ -438,6 +483,11 @@ func (a *SemanticAnalyzer) pass1AddressCalculation(statements []Statement) {
 						}
 					}
 
+					leave := func() {}
+					if !isMacroOrFunction && !isNamespace {
+						leave = a.context.enterBlock(stmt.Block)
+					}
+
 					if directiveName == ".for" {
 						// The body is walked once; the remaining iterations are
 						// added as a multiple of its size. The parser skips the
@@ -451,6 +501,7 @@ func (a *SemanticAnalyzer) pass1AddressCalculation(statements []Statement) {
 					} else {
 						a.pass1AddressCalculation(stmt.Block.Statements)
 					}
+					leave()
 
 					// Reset flag after processing block
 					if isMacroOrFunction {
@@ -570,16 +621,16 @@ func (a *SemanticAnalyzer) walkStatement(stmt Statement, currentScope *Scope) {
 				}
 
 				// Find the child scope that corresponds to this block
-				var newScope *Scope
-				if node.Name != nil {
-					newScope = currentScope.FindNamespace(node.Name.Value)
+				newScope := node.Block.Scope
+				if newScope == nil {
+					newScope = currentScope // nothing is defined in the block
 				}
-				if newScope != nil {
-					a.walkStatements(node.Block.Statements, newScope)
-				} else {
-					// Fallback to current scope if a specific child scope isn't found (should not happen for well-formed ASTs)
-					a.walkStatements(node.Block.Statements, currentScope)
+				leave := func() {}
+				if !isMacroOrFunction && directiveName != ".namespace" {
+					leave = a.context.enterBlock(node.Block)
 				}
+				a.walkStatements(node.Block.Statements, newScope)
+				leave()
 
 				// Reset flag after processing block
 				if isMacroOrFunction {
@@ -604,6 +655,9 @@ func (a *SemanticAnalyzer) walkExpression(expr Expression, currentScope *Scope) 
 			}
 		}
 	case *PrefixExpression:
+		if node.Operator == "@" {
+			currentScope = a.scope // "@name" is looked up in the root scope
+		}
 		if node.Right != nil {
 			a.walkExpression(node.Right, currentScope)
 		}
@@ -628,10 +682,6 @@ func (a *SemanticAnalyzer) walkExpression(expr Expression, currentScope *Scope) 
 		a.walkExpression(node.Then, currentScope)
 		a.walkExpression(node.Else, currentScope)
 	case *CallExpression:
-		// First, walk the function identifier itself to mark it as used
-		a.walkExpression(node.Function, currentScope)
-
-		// Then, check the arguments
 		var symbolName string
 		if prefixExpr, ok := node.Function.(*PrefixExpression); ok {
 			if ident, ok := prefixExpr.Right.(*Identifier); ok {
@@ -642,11 +692,33 @@ func (a *SemanticAnalyzer) walkExpression(expr Expression, currentScope *Scope) 
 		}
 
 		if symbolName != "" {
-			if symbol, found := currentScope.FindSymbol(symbolName); found {
+			symbol, found := currentScope.FindCallable(symbolName, node.Kind, len(node.Arguments))
+			if found {
+				symbol.UsageCount++
+			} else {
+				a.walkExpression(node.Function, currentScope) // mark it as used
+				symbol, found = currentScope.FindSymbol(symbolName)
+			}
+			if node.Kind == PseudoCommand && len(node.Arguments) == 0 && (!found || symbol.Kind != PseudoCommand) {
+				a.diagnostics = append(a.diagnostics, Diagnostic{
+					Severity: SeverityError,
+					Range: Range{
+						Start: Position{Line: node.Token.Line - 1, Character: node.Token.Column - 1},
+						End:   Position{Line: node.Token.Line - 1, Character: node.Token.Column + 10},
+					},
+					Message: fmt.Sprintf("Unknown identifier '%s' - not a valid mnemonic, directive, label, or macro call", symbolName),
+					Source:  "context-aware-parser",
+					URI:     node.Token.File,
+				})
+			} else if found {
 				if symbol.Kind == Macro || symbol.Kind == Function || symbol.Kind == PseudoCommand {
 					numArgs := len(node.Arguments)
 					numParams := len(symbol.Params)
-					if numArgs != numParams {
+					missingAllowed := numArgs < numParams
+					for i := numArgs; i < numParams; i++ {
+						missingAllowed = missingAllowed && symbol.Optional[symbol.Params[i]]
+					}
+					if numArgs != numParams && !missingAllowed {
 						diagnostic := Diagnostic{
 							Severity: SeverityWarning,
 							Range:    Range{Start: Position{Line: node.Token.Line - 1, Character: node.Token.Column - 1}, End: Position{Line: node.Token.Line - 1, Character: node.Token.Column}},
@@ -661,6 +733,8 @@ func (a *SemanticAnalyzer) walkExpression(expr Expression, currentScope *Scope) 
 				// Check if it's a builtin function from kickass.json
 				a.validateBuiltinFunctionCall(symbolName, node.Arguments, node.Token)
 			}
+		} else {
+			a.walkExpression(node.Function, currentScope)
 		}
 
 		// Walk each argument expression
@@ -899,9 +973,12 @@ func (a *SemanticAnalyzer) calculateInstructionAddress(node *InstructionStatemen
 
 	mnemonic := strings.ToUpper(node.Token.Literal)
 	length := a.getInstructionLength(mnemonic, node.Operand)
+	if strings.HasPrefix(node.Extension, "a") {
+		length = 3 // forced to one of the absolute modes
+	}
 
 	// Check for zero page optimization opportunities (doesn't create duplicates)
-	if node.Operand != nil {
+	if node.Operand != nil && node.Extension == "" {
 		a.checkZeroPageOptimization(mnemonic, node.Operand, node.Token)
 	}
 
@@ -1348,7 +1425,7 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 			}
 
 			// Add to symbol table with namespace prefix
-			qualifiedName := a.context.getQualifiedLabelName(normalizeLabel(node.Name.Value))
+			qualifiedName := a.context.definedName(normalizeLabel(node.Name.Value), node.Root)
 			a.context.DefinedLabels[qualifiedName] = symbol
 		}
 	case ".var", "var":
@@ -1381,7 +1458,7 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 			}
 
 			// Add to symbol table with namespace prefix
-			qualifiedName := a.context.getQualifiedLabelName(normalizeLabel(node.Name.Value))
+			qualifiedName := a.context.definedName(normalizeLabel(node.Name.Value), node.Root)
 			a.context.DefinedLabels[qualifiedName] = symbol
 		}
 	case ".label", "label":
@@ -1401,7 +1478,7 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 			}
 
 			// Add to symbol table with namespace prefix
-			qualifiedName := a.context.getQualifiedLabelName(normalizeLabel(node.Name.Value))
+			qualifiedName := a.context.definedName(normalizeLabel(node.Name.Value), node.Root)
 			a.context.DefinedLabels[qualifiedName] = symbol
 		}
 	case ".byte", ".byt":
@@ -1439,6 +1516,12 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 			if arrayExpr, ok := node.Value.(*ArrayExpression); ok && len(arrayExpr.Elements) > 0 {
 				// First element is the count
 				count, ok := a.evaluateExpression(arrayExpr.Elements[0])
+				if len(arrayExpr.Elements) > 1 {
+					// ".fill 4, [1, 2]" repeats the whole list
+					if list, isList := arrayExpr.Elements[1].(*ArrayExpression); isList {
+						count *= int64(len(list.Elements))
+					}
+				}
 				if ok && count > 0 && !a.inMacroOrFunction {
 					log.Debug("processDirective .fill: count=%d, updating PC from %d to %d",
 						count, a.context.CurrentPC, a.context.CurrentPC+count)
@@ -2151,9 +2234,15 @@ func (a *SemanticAnalyzer) checkForDeadCodeAfterJumpWithVisited(statements []Sta
 			// Check if this is a PC directive (*= or .pc) - these start new code sections
 			if statement != nil && statement.Token.Literal != "" {
 				tokenLiteral := strings.ToLower(statement.Token.Literal)
-				if tokenLiteral == "*=" || tokenLiteral == ".pc" {
+				switch tokenLiteral {
+				case "*=", ".pc", ".segment":
 					// PC directive starts a new code section - code after it is reachable
 					return
+				case "#if", "#elif", "#else", "#endif":
+					// The jump and the code may be in different branches
+					return
+				case "else":
+					continue // reported with its .if
 				}
 			}
 			// Most directives in dead code are also unreachable

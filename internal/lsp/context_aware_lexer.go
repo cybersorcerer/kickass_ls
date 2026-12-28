@@ -2,6 +2,7 @@ package lsp
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -134,9 +135,12 @@ type KickDirectiveInfo struct {
 	FlowDependent bool `json:"flow_dependent,omitempty"`
 	// SharesScope marks the directives whose block adds its symbols to the
 	// surrounding scope. Every other block is a scope of its own.
-	SharesScope bool                `json:"shares_scope,omitempty"`
-	Category    string              `json:"category,omitempty"` // "data", "flow", "pre", etc.
-	SourceType  StatementSourceType `json:"-"`                  // Which table this came from
+	SharesScope bool `json:"shares_scope,omitempty"`
+	// ControlsStatement marks the directives with a header in parentheses that
+	// is followed by the statement or block it controls.
+	ControlsStatement bool                `json:"controls_statement,omitempty"`
+	Category          string              `json:"category,omitempty"` // "data", "flow", "pre", etc.
+	SourceType        StatementSourceType `json:"-"`                  // Which table this came from
 }
 
 // FunctionInfo represents a Kick Assembler built-in function
@@ -197,6 +201,8 @@ type ContextAwareLexer struct {
 
 	// Parenthesis depth tracking for ; handling in .for loops
 	parenDepth int
+
+	last *ContextToken // the token returned last
 
 	mutex sync.RWMutex
 }
@@ -371,6 +377,7 @@ func (l *ContextAwareLexer) NextToken() *ContextToken {
 	if token != nil {
 		token.File = l.uri
 	}
+	l.last = token
 	return token
 }
 
@@ -791,6 +798,12 @@ func (l *ContextAwareLexer) tokenizeExpression() *ContextToken {
 	// Check for expression end
 	if l.peek() == ')' {
 		l.PopContext() // Exit expression context
+		// The header of .if, .for and .while ends here, a statement follows
+		if ctx := l.CurrentContext(); ctx.State == StateDirective && l.processorCtx != nil {
+			if info := l.processorCtx.GetDirectiveInfo(ctx.Directive); info != nil && info.ControlsStatement {
+				l.PopContext()
+			}
+		}
 		return l.tokenizeOperatorOrPunctuation()
 	}
 
@@ -1118,6 +1131,20 @@ func (l *ContextAwareLexer) tryTokenizeMultiLabel() *ContextToken {
 	}
 }
 
+// insideOperands tells whether the last token on this line leaves no room for a
+// new statement, so that a name with a colon behind it is no label.
+func (l *ContextAwareLexer) insideOperands() bool {
+	if l.last == nil || l.last.Line != l.line {
+		return false
+	}
+	switch l.last.Type {
+	case TOKEN_IDENTIFIER, TOKEN_COLON, TOKEN_COMMA, TOKEN_HASH, TOKEN_BITWISE_NOT, TOKEN_LOGICAL_NOT:
+		return true
+	}
+	_, operator := precedences[l.last.Type]
+	return operator
+}
+
 // tryTokenizeLabel attempts to tokenize a label (identifier:)
 func (l *ContextAwareLexer) tryTokenizeLabel() *ContextToken {
 	// Look ahead to see if this is a label. Nothing is consumed until the
@@ -1134,6 +1161,11 @@ func (l *ContextAwareLexer) tryTokenizeLabel() *ContextToken {
 		} else {
 			break
 		}
+	}
+
+	// In "mov a:b" or "x ? a:b" the colon separates two operands
+	if l.insideOperands() {
+		return nil
 	}
 
 	// Check if followed by :
@@ -1239,8 +1271,8 @@ func (l *ContextAwareLexer) tryTokenizeNumber() *ContextToken {
 	ch := l.peek()
 
 	// Backtracking must undo the column too, not just the position. The prefix
-	// characters below ($ % & ' #) are also operators, so this path is taken for
-	// ordinary expressions like "a & b" or "a % b".
+	// characters below ($ % ' #) are also operators, so this path is taken for
+	// ordinary expressions like "a % b".
 	restore := func() {
 		l.position = start
 		l.column = startCol
@@ -1306,20 +1338,6 @@ func (l *ContextAwareLexer) tryTokenizeNumber() *ContextToken {
 			restore()
 			return nil
 		}
-	} else if ch == '&' {
-		// Octal number (&xxxx)
-		l.advance()
-		digitStart := l.position
-		for l.position < len(l.input) && isOctalDigit(l.peek()) {
-			l.advance()
-		}
-		if l.position > digitStart {
-			literal = l.input[start:l.position]
-			tokenType = TOKEN_NUMBER_OCT
-		} else {
-			restore()
-			return nil
-		}
 	} else if ch == '\'' {
 		// Character literal ('A') - converts to ASCII value
 		l.advance() // skip opening '
@@ -1329,6 +1347,13 @@ func (l *ContextAwareLexer) tryTokenizeNumber() *ContextToken {
 		}
 		charByte := l.peek() // the character itself
 		l.advance()
+		if charByte == '\\' && l.peek() != '\'' && l.peekAhead(1) == '\'' {
+			// An escape sequence like '\n'
+			if value, _, _, err := strconv.UnquoteChar(l.input[l.position-1:l.position+1], '\''); err == nil {
+				charByte = byte(value)
+			}
+			l.advance()
+		}
 
 		// Check for closing '
 		if l.peek() != '\'' {
@@ -1476,6 +1501,12 @@ func (l *ContextAwareLexer) tokenizeOperatorOrPunctuation() *ContextToken {
 			l.advance()
 			return l.createToken(tokenType, pair, startCol, nil)
 		}
+		// Assignments like "a += 2", but not the start of "*=="
+		if next == '=' && strings.IndexByte("+-*/", ch) >= 0 && l.peekAhead(2) != '=' {
+			l.advance()
+			l.advance()
+			return l.createToken(TOKEN_EQUAL, pair, startCol, nil)
+		}
 	}
 
 	// Single character operators/punctuation
@@ -1586,8 +1617,4 @@ func isAlphaNumeric(ch byte) bool {
 
 func isHexDigit(ch byte) bool {
 	return isDigit(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
-}
-
-func isOctalDigit(ch byte) bool {
-	return ch >= '0' && ch <= '7'
 }

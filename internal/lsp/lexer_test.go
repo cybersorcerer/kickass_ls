@@ -206,13 +206,14 @@ func TestLexerValidInput(t *testing.T) {
 			},
 		},
 		{
-			name:  "binary and octal literals in a directive",
+			name:  "binary literal and bitwise and in a directive",
 			input: ".byte %1010, &777, 42",
 			want: []wantToken{
 				{TOKEN_DIRECTIVE_KICK_PRE, ".byte", 1, 1},
 				{TOKEN_NUMBER_BIN, "%1010", 1, 7},
 				{TOKEN_COMMA, ",", 1, 12},
-				{TOKEN_NUMBER_OCT, "&777", 1, 14},
+				{TOKEN_BITWISE_AND, "&", 1, 14},
+				{TOKEN_NUMBER_DEC, "777", 1, 15},
 				{TOKEN_COMMA, ",", 1, 18},
 				{TOKEN_NUMBER_DEC, "42", 1, 20},
 			},
@@ -357,7 +358,7 @@ func TestLexerMalformedInput(t *testing.T) {
 			},
 		},
 		{
-			name:  "ampersand without octal digits is bitwise and",
+			name:  "ampersand is bitwise and",
 			input: "a = 5 & 3",
 			want: []wantToken{
 				{TOKEN_IDENTIFIER, "a", 1, 1},

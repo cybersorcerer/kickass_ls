@@ -67,7 +67,7 @@ func generateSemanticTokens(uri string, text string) []int {
 		if scope != nil {
 			scope = tree.scopeAt(uri, Position{Line: line, Character: token.Column - 1})
 		}
-		tokenType, modifiers := getSemanticTokenType(token, scope)
+		tokenType, modifiers := getSemanticTokenType(token, scope, lines[line])
 		if tokenType == -1 {
 			// Skip this token - don't update lastEmitted positions
 			continue
@@ -125,7 +125,7 @@ func generateSemanticTokens(uri string, text string) []int {
 }
 
 // getSemanticTokenType determines the semantic token type for a given token
-func getSemanticTokenType(token Token, tree *Scope) (int, int) {
+func getSemanticTokenType(token Token, tree *Scope, line string) (int, int) {
 	switch token.Type {
 	case TOKEN_MNEMONIC_STD, TOKEN_MNEMONIC_CTRL, TOKEN_MNEMONIC_ILL, TOKEN_MNEMONIC_65C02:
 		return SemanticTokenMnemonic, 0 // Mnemonics (LDA, STA, JMP, etc.)
@@ -144,7 +144,7 @@ func getSemanticTokenType(token Token, tree *Scope) (int, int) {
 	case TOKEN_ELSE:
 		return SemanticTokenKeyword, 0 // else keyword for .if directives
 
-	case TOKEN_NUMBER_HEX, TOKEN_NUMBER_BIN, TOKEN_NUMBER_DEC, TOKEN_NUMBER_OCT:
+	case TOKEN_NUMBER_HEX, TOKEN_NUMBER_BIN, TOKEN_NUMBER_DEC:
 		return SemanticTokenNumber, 0 // Numbers
 
 	case TOKEN_COMMENT, TOKEN_COMMENT_BLOCK:
@@ -159,7 +159,7 @@ func getSemanticTokenType(token Token, tree *Scope) (int, int) {
 	case TOKEN_IDENTIFIER:
 		// Check if it's a known symbol
 		if tree != nil {
-			if symbol, found := tree.FindSymbol(token.Literal); found {
+			if symbol, found := tree.findUsed(line, token.Column-1, token.Literal); found {
 				return getTokenTypeForSymbol(symbol.Kind), 0
 			}
 		}

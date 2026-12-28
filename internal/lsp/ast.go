@@ -38,8 +38,9 @@ func (bs *BlockStatement) statementNode()       {}
 func (bs *BlockStatement) TokenLiteral() string { return bs.Token.Literal }
 
 type InstructionStatement struct {
-	Token   Token
-	Operand Expression
+	Token     Token
+	Extension string // forced addressing mode, "abs" in "lda.abs $10"
+	Operand   Expression
 }
 
 func (is *InstructionStatement) statementNode()       {}
@@ -59,6 +60,8 @@ type DirectiveStatement struct {
 	Parameters []*Identifier
 	Value      Expression
 	Block      *BlockStatement
+	Root       bool            // the name is marked with '@' and belongs to the root scope
+	Optional   map[string]bool // parameters of a pseudocommand that may be missing
 }
 
 func (ds *DirectiveStatement) statementNode()       {}
@@ -67,6 +70,7 @@ func (ds *DirectiveStatement) TokenLiteral() string { return ds.Token.Literal }
 type LabelStatement struct {
 	Token Token
 	Name  *Identifier
+	Root  bool // marked with '@', belongs to the root scope
 }
 
 func (ls *LabelStatement) statementNode()       {}
@@ -124,7 +128,8 @@ func (ge *GroupedExpression) expressionNode()      {}
 func (ge *GroupedExpression) TokenLiteral() string { return ge.Token.Literal }
 
 type CallExpression struct {
-	Token     Token // The '(' token
+	Kind      SymbolKind // Function, Macro or PseudoCommand, as the syntax tells
+	Token     Token      // The '(' token
 	Function  Expression
 	Arguments []Expression
 }

@@ -1,0 +1,1122 @@
+{
+ "accepted": [
+  {
+   "name": "ex .const",
+   "source": "*=$1000\n.const x=25 //Defines a constant x with a value of 25"
+  },
+  {
+   "name": "ex .var",
+   "source": "*=$1000\n.var c=1                 // Declares the variable c to be 1\n.var name = \"MYSTRING\" // Variables can assume any value, for example string"
+  },
+  {
+   "name": "ex .enum",
+   "source": "*=$1000\n.enum {singleColor, multiColor}      // Defines singleColor=0, multiColor=1\n.enum {effect1=1,effect2=2,end=$ff}  // Assigns values explicitly\n.enum {up,down,left,right, none=$ff} // You can mix implicit and explicit\n                                     // assignment of values"
+  },
+  {
+   "name": "ex .label",
+   "source": "*=$1000\nloop:   inc $d020\nldx tmpX:#$00"
+  },
+  {
+   "name": "ex .byte",
+   "source": "*=$1000\n.byte 1,2,3,4 // Generates the bytes 1,2,3,4"
+  },
+  {
+   "name": "ex .word",
+   "source": "*=$1000\n.word $2000,$1234 // Generates the bytes $00,$20,$34,$12"
+  },
+  {
+   "name": "ex .dword",
+   "source": "*=$1000\n.dword $12341234 // Generates the bytes $34,$12,$34,$12"
+  },
+  {
+   "name": "ex .text",
+   "source": "*=$1000\n.text \"Hello World\""
+  },
+  {
+   "name": "ex .fill",
+   "source": "*=$1000\n.fill 5, 0  // Generates byte 0,0,0,0,0\n.fill 5, i  // Generates byte 0,1,2,3,4\n.fill 256, 127.5 + 127.5*sin(toRadians(i*360/256)) // Generates a sine curve\n.fill 4, [$10,$20]             // Generates .byte $10,$20,$10,$20,$10,$20,$10,$20\n.fill 3, ['D','E','M','O','!'] // Generates the same bytes as .text \"DEMO!DEMO!DEMO!\"\n.fill 3, [i,i*$10]             // Generates .byte 0,0,1,$10,2,$20"
+  },
+  {
+   "name": "ex .print",
+   "source": "*=$1000\n.print \"Hello world\""
+  },
+  {
+   "name": "ex .pseudocommand",
+   "source": "*=$1000\n.pseudocommand mov src:tar {\n   lda src\n   sta tar\n}"
+  },
+  {
+   "name": "ex .function",
+   "source": "*=$1000\n// Returns a string telling if a number is odd or even\n.function oddEven(number) {\n   .if ([number&1] == 0 ) .return \"even\"\n   else .return \"odd\"\n}"
+  },
+  {
+   "name": "ex .return",
+   "source": "*=$1000\n// Returns a string telling if a number is odd or even\n.function oddEven(number) {\n   .if ([number&1] == 0 ) .return \"even\"\n   else .return \"odd\"\n}"
+  },
+  {
+   "name": "ex .macro",
+   "source": "*=$1000\n// Define macro\n.macro SetColor(color) {\n    lda #color\n    sta $d020\n}\n// Execute macro\n:SetColor(1)\nSetColor(2)   // The colon in front of macro calls is optional from version 4.0"
+  },
+  {
+   "name": "ex .align",
+   "source": "*=$1000\n        *=$10ff       // Bad place for the data\n        .align $100   //Alignment to the nearest page boundary saves a cycle\ndata:   .byte 1,2,3,4,5,6,7,8"
+  },
+  {
+   "name": "ex .break",
+   "source": "*=$1000\nloop:\n     .break         // This will put a breakpoint on 'inc $d020\n     inc $d020"
+  },
+  {
+   "name": "ex .cpu",
+   "source": "*=$1000\n.cpu _65c02            // The 65c02 instruction set.\n.cpu _6502NoIllegals.  // The standard 6502 instructions\n.cpu _6502             // The standard 6502 instruction + the illegal opcodes. This is the default setting for KickAssembler.\n.cpu dtv               // The standard 6502 instruction set + the DTV commands"
+  },
+  {
+   "name": "ex .for",
+   "source": "*=$1000\n// Simple for loop\n.for (var i = 0; i < 8; i++) {\n    .byte i\n}\n\n// Nested for loops\n.for (var x = 0; x < 4; x++) {\n    .for (var y = 0; y < 3; y++) {\n        .byte x, y\n    }\n}\n\n// For loop with complex expressions\n.for (var addr = $1000; addr < $1100; addr += $10) {\n    .byte <addr, >addr\n}"
+  },
+  {
+   "name": "ex .while",
+   "source": "*=$1000\n.var i=0\n.while(i<10) {\n    .print i;\n    .eval i++;\n}"
+  },
+  {
+   "name": "ex .by",
+   "source": "*=$1000\n.by $01,$02,$03"
+  },
+  {
+   "name": "ex .wo",
+   "source": "*=$1000\n.wo $1000,$1012"
+  },
+  {
+   "name": "ex .dw",
+   "source": "*=$1000\n.dw $12341234"
+  },
+  {
+   "name": "ex .te",
+   "source": "*=$1000\n.te \"hello\""
+  },
+  {
+   "name": "ex .define",
+   "source": "*=$1000\n.define width, height {\n    .var width = 320\n    .var height = 200\n}"
+  },
+  {
+   "name": "ex .encoding",
+   "source": "*=$1000\n.encoding \"screencode_upper\"\n.encoding \"petscii_mixed\""
+  },
+  {
+   "name": "ex .filenamespace",
+   "source": "*=$1000\n.filenamespace mylib\n// All labels, macros, functions in this file are now in 'mylib'"
+  },
+  {
+   "name": "ex .fillword",
+   "source": "*=$1000\n.fillword 10, i*$102\n.fillword 256, i*40"
+  },
+  {
+   "name": "ex .importonce",
+   "source": "*=$1000\n.importonce\n// Rest of the library file follows"
+  },
+  {
+   "name": "ex .lohifill",
+   "source": "*=$1000\n.lohifill $100, i*40\n// Creates a lo-byte table followed by a hi-byte table"
+  },
+  {
+   "name": "ex .memblock",
+   "source": "*=$1000\n.memblock \"New block\""
+  },
+  {
+   "name": "ex .pc",
+   "source": ".pc = $1000\n.pc = $c000 \"Main Program\""
+  },
+  {
+   "name": "ex .pseudopc",
+   "source": "*=$1000\n// Code assembled at current position but addresses calculated for $2000\n.pseudopc $2000 {\n    jmp start\nstart:\n    lda #0\n}"
+  },
+  {
+   "name": "ex .segmentdef",
+   "source": "*=$1000\n.segmentdef Code [start=$0810]\n.segmentdef Data [start=$c000, max=$cfff]\n.segmentdef Combined [segments=\"Code, Data\"]"
+  },
+  {
+   "name": "ex .struct",
+   "source": "*=$1000\n.struct Point { x, y }\n.struct Sprite { ptr, x, y, color }\n\n.var p = Point(10, 20)\n.print \"x=\" + p.x + \" y=\" + p.y"
+  },
+  {
+   "name": "ex .zp",
+   "source": "*=$1000\n.zp {\n    ptr: .byte 0,0\n    counter: .byte 0\n}"
+  },
+  {
+   "name": "ex #define",
+   "source": "*=$1000\n#define TEST"
+  },
+  {
+   "name": "ex #undef",
+   "source": "*=$1000\n#undef TEST"
+  },
+  {
+   "name": "ex #importonce",
+   "source": "*=$1000\n#importonce  // Place at top of library file"
+  },
+  {
+   "name": "ex #if",
+   "source": "*=$1000\n#if STAND_ALONE\n  BasicUpstart2(main)\n#endif"
+  },
+  {
+   "name": "ex #elif",
+   "source": "*=$1000\n#if DEBUG\n  .print \"Debug mode\"\n#elif VERBOSE\n  .print \"Verbose mode\"\n#endif"
+  },
+  {
+   "name": "ex #else",
+   "source": "*=$1000\n#if STAND_ALONE\n  BasicUpstart2(main)\n#else\n  *=$2000\n#endif"
+  },
+  {
+   "name": "ex #endif",
+   "source": "*=$1000\n#if DEBUG\n  .print \"Debug build\"\n#endif"
+  },
+  {
+   "name": "fill >>",
+   "source": "*=$1000\n.fill 4, max(2*(i>>1), 8+(i&7))"
+  },
+  {
+   "name": "b &",
+   "source": "*=$1000\n.fill 4, (i&7)"
+  },
+  {
+   "name": "c nested",
+   "source": "*=$1000\n.fill 4, max(1, (i&1))"
+  },
+  {
+   "name": "mov a:b",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\nt: mov t:t"
+  },
+  {
+   "name": "mov a :b",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\nt: mov t :t"
+  },
+  {
+   "name": "mov (zp),y:abs",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n mov ($10),y:$d020"
+  },
+  {
+   "name": "mov ,x beide",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n mov $1000,x:$2000,y"
+  },
+  {
+   "name": "mov (zp,x)",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n mov ($10,x) : $2000"
+  },
+  {
+   "name": "p0",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n p0\nx: p0\n{ p0 }\n p0 // c"
+  },
+  {
+   "name": "p0 label danach",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n p0\nx: nop"
+  },
+  {
+   "name": "opt 1",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n opt #1"
+  },
+  {
+   "name": "opt leer :",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n opt #1 :"
+  },
+  {
+   "name": "p0 dann direktive",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n p0\n .byte 1"
+  },
+  {
+   "name": "struct",
+   "source": "*=$1000\n.struct Pt {x,y}\n.var q=Pt(1,2)\n .byte q.x"
+  },
+  {
+   "name": "struct mehrzeilig",
+   "source": "*=$1000\n.struct Pt {\n x,\n y\n}\n.var q=Pt(1,2)\n .byte q.x"
+  },
+  {
+   "name": "mov +/-",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\nt: mov t+1,x : t-1"
+  },
+  {
+   "name": "mov im makro",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n.macro Q(z) { mov #z : $10 }\n Q(1)"
+  },
+  {
+   "name": "fn + label",
+   "source": "*=$1000\n.function s(i) { .return i }\ns: .byte s(3)\n lda s"
+  },
+  {
+   "name": "label vor fn",
+   "source": "*=$1000\ns: .byte s(3)\n.function s(i) { .return i }\n lda s"
+  },
+  {
+   "name": "macro + label",
+   "source": "*=$1000\n.macro s(i) { nop }\ns: s(3)\n jmp s"
+  },
+  {
+   "name": "fn + macro",
+   "source": "*=$1000\n.function s(i,j) { .return i }\n.macro s(i) { nop }\n s(1)\n.byte s(1,2)"
+  },
+  {
+   "name": "fn + pseudo",
+   "source": "*=$1000\n.function s(i,j) { .return i }\n.pseudocommand s a { nop }\n s #1"
+  },
+  {
+   "name": "macro + pseudo",
+   "source": "*=$1000\n.macro s(i,j) { nop }\n.pseudocommand s a { nop }\n s #1\n s(1,2)"
+  },
+  {
+   "name": "fn + const",
+   "source": "*=$1000\n.function s(i) { .return i }\n.const s=1\n lda #s"
+  },
+  {
+   "name": "fn + namespace",
+   "source": "*=$1000\n.function s(i) { .return i }\n.namespace s { q: nop }\n jmp s.q"
+  },
+  {
+   "name": "macro + namespace",
+   "source": "*=$1000\n.macro s(i) { nop }\n.namespace s { nop }"
+  },
+  {
+   "name": "fn überladen",
+   "source": "*=$1000\n.function s(i) { .return i }\n.function s(i,j) { .return i }\n lda #s(1,2)+s(1)"
+  },
+  {
+   "name": "virtual",
+   "source": "*=$3c00 \"V\" virtual\nv: .fill 3,0\n* = $4000 \"X\" virtual // c\n*=$5000 virtual\n*=$6000\n nop"
+  },
+  {
+   "name": ".pc virtual",
+   "source": ".pc=$3c00 \"V\" virtual\nv: .byte 0"
+  },
+  {
+   "name": "virtual als label",
+   "source": "*=$1000\nvirtual: nop\n jmp virtual"
+  },
+  {
+   "name": "if lda",
+   "source": "*=$1000\n.const D=1\n.if (D==1) lda #1\n rts"
+  },
+  {
+   "name": "if rts dann code",
+   "source": "*=$1000\n.const D=1\n.if (D==1) rts\n lda #1\n rts"
+  },
+  {
+   "name": "if else einzeilig",
+   "source": "*=$1000\n.if (true) lda #1\nelse lda #2"
+  },
+  {
+   "name": "if jmp else",
+   "source": "*=$1000\n.if (true) jmp *\nelse { rts }\n lda #1"
+  },
+  {
+   "name": "einr else",
+   "source": "*=$1000\n.if (true) nop\nelse nop"
+  },
+  {
+   "name": "else rts dann code",
+   "source": "*=$1000\n.if (true) { nop } else { rts }\n lda #1\n rts"
+  },
+  {
+   "name": "if rts block",
+   "source": "*=$1000\n.if (true) { rts }\n lda #1\n rts"
+  },
+  {
+   "name": "for ohne klammer",
+   "source": "*=$1000\n.for (var i=0;i<3;i++) nop"
+  },
+  {
+   "name": "for lda i",
+   "source": "*=$1000\n.for (var i=0;i<3;i++) lda #i"
+  },
+  {
+   "name": "while ohne",
+   "source": "*=$1000\n.var i=0\n.while (i++<3) nop"
+  },
+  {
+   "name": "if l doppelt weit",
+   "source": "*=$1000\n.if (true) { bne l\nl: nop }\n.fill 200,0\n.if (true) { bne l\nl: nop }"
+  },
+  {
+   "name": "if label",
+   "source": "*=$1000\n.if (true) l: nop"
+  },
+  {
+   "name": "else if",
+   "source": "*=$1000\n.if (false) { nop } else .if (true) { nop } else { nop }"
+  },
+  {
+   "name": "@label",
+   "source": "*=$1000\n.namespace n { @r: nop\n.label @q=5 }\n jmp r"
+  },
+  {
+   "name": "@pseudo",
+   "source": "*=$1000\n.namespace n { .pseudocommand @m a { nop }\n.pseudocommand @z { nop } }\n m #1\n z"
+  },
+  {
+   "name": "@macro",
+   "source": "*=$1000\n.namespace n { .macro @M(a) { nop } }\n M(1)"
+  },
+  {
+   "name": "@function",
+   "source": "*=$1000\n.namespace n { .function @f(a) { .return a } }\n .byte f(1)"
+  },
+  {
+   "name": "mov a+t:u",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\nt: mov 1+t:t+1"
+  },
+  {
+   "name": "ternär namen",
+   "source": "*=$1000\n.const a=1\n.const b=2\n.byte true?a:b"
+  },
+  {
+   "name": "mehrere label",
+   "source": "*=$1000\na: b: nop"
+  },
+  {
+   "name": "pseudo namens nop",
+   "source": "*=$1000\n.pseudocommand nop x { .fill 2,NOP }\n nop #3\n nop"
+  },
+  {
+   "name": "lda.zp",
+   "source": "*=$1000\n lda.z $10\n lda.abs $10\n sta.a $10\n jmp.abs *"
+  },
+  {
+   "name": "segment",
+   "source": "*=$1000\n.segmentdef C [start=$2000]\n.segment C \"n\"\n nop"
+  },
+  {
+   "name": "assert idents",
+   "source": "*=$1000\n.const a=1\n.const b=1\n.assert \"t\", a, b"
+  },
+  {
+   "name": "errorif msg",
+   "source": "*=$1000\n.const m=\"x\"\n.errorif 1==2, m"
+  },
+  {
+   "name": "fill liste",
+   "source": "*=$1000\n.fill 3,[1,2,3]"
+  },
+  {
+   "name": "fill list idents",
+   "source": "*=$1000\n.const a=1\n.const b=2\n.fill 2,[a,b]"
+  },
+  {
+   "name": "byte klammer",
+   "source": "*=$1000\n.byte [1+2]*3"
+  },
+  {
+   "name": "abs used",
+   "source": "*=$1000\nq: nop\n jmp.abs q"
+  },
+  {
+   "name": "@ aufruf",
+   "source": "*=$1000\nr: nop\n.namespace n { r: nop\n jmp @r }"
+  },
+  {
+   "name": "@const",
+   "source": "*=$1000\n.namespace n { .const @c=1\n.var @v=2 }\n lda #c+v"
+  },
+  {
+   "name": "@ block",
+   "source": "*=$1000\na: { @g: nop }\n jmp g"
+  },
+  {
+   "name": "@branch",
+   "source": "*=$1000\n.namespace n { @g: nop }\n bne g"
+  },
+  {
+   "name": "filenamespace",
+   "source": "*=$1000\n.filenamespace f\nx: nop\n jmp x"
+  },
+  {
+   "name": "ns.ns",
+   "source": "*=$1000\n.namespace a { .namespace b { x: nop } }\n jmp a.b.x"
+  },
+  {
+   "name": "if &&",
+   "source": "*=$1000\n.if ((1==1) && (2==2)) nop"
+  },
+  {
+   "name": "if mov",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n.if (true) mov #1 : $10\n nop"
+  },
+  {
+   "name": "if macro",
+   "source": "*=$1000\n.macro M() { nop }\n.if (true) M()\n nop"
+  },
+  {
+   "name": "if directive",
+   "source": "*=$1000\n.if (true) .byte 1\n nop"
+  },
+  {
+   "name": "if neue zeile",
+   "source": "*=$1000\n.if (true)\n nop"
+  },
+  {
+   "name": "if block neue zeile",
+   "source": "*=$1000\n.if (true)\n{\n nop\n}\nelse\n{\n rts\n}\n lda #1"
+  },
+  {
+   "name": "if else kette",
+   "source": "*=$1000\n.if (false) rts\nelse .if (true) rts\nelse nop\n lda #1"
+  },
+  {
+   "name": "for var in body",
+   "source": "*=$1000\n.for (var i=0;i<2;i++) { l: .byte i\n bne l }"
+  },
+  {
+   "name": "for leer",
+   "source": "*=$1000\n.for (;false;) {}"
+  },
+  {
+   "name": "if else label",
+   "source": "*=$1000\n.if (true) { a: jmp a } else { a: jmp a }"
+  },
+  {
+   "name": "while kommentar",
+   "source": "*=$1000\n.var i=0\n.while (i<3) { // c\n .eval i++\n}"
+  },
+  {
+   "name": "return ternär",
+   "source": "*=$1000\n.function f(x) { .return x>1 ? 2 : 3 }\n.byte f(1)"
+  },
+  {
+   "name": "if return",
+   "source": "*=$1000\n.function f(x) { .if (x==1) .return 1\n .return 2 }\n.byte f(1)"
+  },
+  {
+   "name": "if return else",
+   "source": "*=$1000\n.function f(x) {\n .if (x==1) .return 1\n else .return 2\n}\n.byte f(1)"
+  },
+  {
+   "name": "if var",
+   "source": "*=$1000\n.var i=0\n.if (true) .eval i=5\n.byte i"
+  },
+  {
+   "name": "mov makroarg",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n.macro M(a,b) { mov a:b\n mov #a : b,x }\n M(1,2)"
+  },
+  {
+   "name": "mov lo/hi",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\nt: mov #<t : t\n mov #>t:t+1"
+  },
+  {
+   "name": "mov *",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n mov #1 : *+3"
+  },
+  {
+   "name": "mov ()",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n mov #(1+2) : $10"
+  },
+  {
+   "name": "mov []",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n mov #[1+2] : $10"
+  },
+  {
+   "name": "mov leer 1.",
+   "source": "*=$1000\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n q :#1"
+  },
+  {
+   "name": "mov &",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand p0 { nop }\n.pseudocommand opt a:b { lda a\n .if (b.getType()!=AT_NONE) sta b\n}\n mov #3&1 : $10"
+  },
+  {
+   "name": "segmentdef leer",
+   "source": "*=$1000\n.segmentdef A"
+  },
+  {
+   "name": "segmentdef multi",
+   "source": "*=$1000\n.segmentdef A [startAfter=\"Default\", virtual]\n.segment A\nx: nop"
+  },
+  {
+   "name": "segment params",
+   "source": "*=$1000\n.segment Z [start=$3000]\n nop"
+  },
+  {
+   "name": "file",
+   "source": "*=$1000\n.file [name=\"q.prg\", segments=\"Default\"]"
+  },
+  {
+   "name": "struct call",
+   "source": "*=$1000\n.struct P {x,y}\n.var a = P()\n.eval a.x = 3\n.byte a.x"
+  },
+  {
+   "name": "struct kommentar",
+   "source": "*=$1000\n.struct P { // c\n x, // c\n y }"
+  },
+  {
+   "name": "define 1",
+   "source": "*=$1000\n.define a { .var a=1 }\n.byte a"
+  },
+  {
+   "name": "enum multi",
+   "source": "*=$1000\n.enum { // c\n A, // c\n B=4\n}\n.byte A"
+  },
+  {
+   "name": "for liste",
+   "source": "*=$1000\n.var l=List().add(1,2)\n.for (var i=0;i<l.size();i++) .byte l.get(i)"
+  },
+  {
+   "name": "& ident",
+   "source": "*=$1000\n.const a=3\n.byte a&7, (a)&7, a &7, $f&7"
+  },
+  {
+   "name": "| ^",
+   "source": "*=$1000\n.byte 1|2^3"
+  },
+  {
+   "name": "<< imm",
+   "source": "*=$1000\n lda #1<<2"
+  },
+  {
+   "name": "neg &",
+   "source": "*=$1000\n lda #-1 & $ff"
+  },
+  {
+   "name": "lda #<l&7",
+   "source": "*=$1000\nl: lda #<l&7"
+  },
+  {
+   "name": "not",
+   "source": "*=$1000\n.const a=!true"
+  },
+  {
+   "name": "<>[]",
+   "source": "*=$1000\n lda #>[$1234+1]"
+  },
+  {
+   "name": "ind jmp",
+   "source": "*=$1000\n jmp ($1000)"
+  },
+  {
+   "name": "asl",
+   "source": "*=$1000\n asl\n lsr"
+  },
+  {
+   "name": "print fn",
+   "source": "*=$1000\n.print toHexString(12)+\" \"+toIntString(3)"
+  },
+  {
+   "name": "stringesc",
+   "source": "*=$1000\n.text @\"\\$ff\""
+  },
+  {
+   "name": "str :",
+   "source": "*=$1000\n.text \"a: b\""
+  },
+  {
+   "name": "label zahl",
+   "source": "*=$1000\nl1: nop\nl_2: nop\n jmp l1"
+  },
+  {
+   "name": "cpu",
+   "source": "*=$1000\n.cpu _65c02\n stz $10"
+  },
+  {
+   "name": "cpu noill",
+   "source": "*=$1000\n.cpu _6502NoIllegals\n nop"
+  },
+  {
+   "name": "illegal",
+   "source": "*=$1000\n slo $10\n lax $10,y"
+  },
+  {
+   "name": "memblock",
+   "source": "*=$1000\n.memblock \"x\"\n nop"
+  },
+  {
+   "name": "pc in block",
+   "source": "*=$1000\n{ .pc=$2000 \"x\"\n nop }"
+  },
+  {
+   "name": "zp",
+   "source": "*=$02 \"zp\" virtual\n.zp { p: .word 0\n q: .byte 0 }\n*=$1000\n lda p"
+  },
+  {
+   "name": "!: anonym",
+   "source": "*=$1000\n!: nop\n bne !-\n bne !+\n!: nop"
+  },
+  {
+   "name": "!- in block",
+   "source": "*=$1000\n!l: { bne !l- }"
+  },
+  {
+   "name": "l+1",
+   "source": "*=$1000\na: lda #0\n sta a+1\n"
+  },
+  {
+   "name": "label=*",
+   "source": "*=$1000\n.label x=*\n jmp x"
+  },
+  {
+   "name": "eval +=",
+   "source": "*=$1000\n.var a=1\n.eval a+=2\n.eval a*=2\n.eval a-=1\n.eval a/=2"
+  },
+  {
+   "name": "x<y",
+   "source": "*=$1000\n.const a = 1 < 2 ? 3 : 4"
+  },
+  {
+   "name": "p0 komm",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n p0 /* c */ // d"
+  },
+  {
+   "name": "p0 dann block nl",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n p0\n{ nop }"
+  },
+  {
+   "name": "nur :",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n q :"
+  },
+  {
+   "name": "virtual pseudo",
+   "source": "*=$1000\n.pseudocommand virtual { nop }\n*=$3c00\n virtual"
+  },
+  {
+   "name": "fn in anderem Scope",
+   "source": "*=$1000\n.function f(a) { .return a }\n.namespace n { f: nop\n lda #f(1)\n jmp f }"
+  },
+  {
+   "name": "fn + param",
+   "source": "*=$1000\n.function f(a) { .return a }\n.macro M(f) { lda #f\n lda #f(1) }\n M(2)"
+  },
+  {
+   "name": "& ohne",
+   "source": "*=$1000\n lda #$1f&$0f\n lda #1&7"
+  },
+  {
+   "name": "*&7",
+   "source": "*=$1000\n.byte *&7"
+  },
+  {
+   "name": "makro 0 arg",
+   "source": "*=$1000\n.macro f() { nop }\n.function f(a) { .return a }\n f()"
+  },
+  {
+   "name": "if var danach",
+   "source": "*=$1000\n.if (true) .var x=1\n lda #1"
+  },
+  {
+   "name": "if label 2 stmts",
+   "source": "*=$1000\n.if (false) l: rts\n nop"
+  },
+  {
+   "name": "2 ifs gleiche var",
+   "source": "*=$1000\n.if (true) .var x=1\n.if (true) .var x=2\n lda #1"
+  },
+  {
+   "name": "l doppelt o. klammer",
+   "source": "*=$1000\n.if (true) l: nop\n.if (true) l: nop"
+  },
+  {
+   "name": "while block label",
+   "source": "*=$1000\n.var i=0\n.while (i++<2) { l: jmp l }"
+  },
+  {
+   "name": "if macro'",
+   "source": "*=$1000\n.macro M(){ nop }\n.if (true) M()"
+  },
+  {
+   "name": "if dann if",
+   "source": "*=$1000\n.if (true) .if (true) nop\nelse rts"
+  },
+  {
+   "name": "if dann if 2",
+   "source": "*=$1000\n.if (true) .if (true) rts\nelse rts\n nop"
+  },
+  {
+   "name": "@macro in fn",
+   "source": "*=$1000\n.namespace n { .macro @M(a) { jmp q }\n q: nop }\n M(1)"
+  },
+  {
+   "name": ".label @ in macro",
+   "source": "*=$1000\n.macro M() { .label @q=$10 }\n M()\n lda q"
+  },
+  {
+   "name": "@label in macro",
+   "source": "*=$1000\n.macro M() { @q: nop }\n M()\n lda q"
+  },
+  {
+   "name": "@ expr",
+   "source": "*=$1000\n.const c=5\n{ .const c=6\n lda #@c }"
+  },
+  {
+   "name": "@ branch",
+   "source": "*=$1000\n{ @x: nop }\n bne x\n bne @x"
+  },
+  {
+   "name": "!l gleich",
+   "source": "*=$1000\n!l: bne !l-\n!: beq !-"
+  },
+  {
+   "name": "struct expr",
+   "source": "*=$1000\n.struct P {x,y}\n.struct Q {x}\n.var x=P(1,2)"
+  },
+  {
+   "name": "struct dann label x",
+   "source": "*=$1000\n.struct P {x,y}\nx: nop\n jmp x"
+  },
+  {
+   "name": "eval ops",
+   "source": "*=$1000\n.var a=1\n.eval a+=1\n.eval a-=1\n.eval a*=2\n.eval a/=2"
+  },
+  {
+   "name": "#if doppelt",
+   "source": "*=$1000\n#define A\n#if A\nx: nop\n#else\nx: rts\n#endif\n jmp x"
+  },
+  {
+   "name": "p (zp)",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n.pseudocommand s1 a { lda a }\n s1 ($10),y\n s1 ($10,x)"
+  },
+  {
+   "name": "mov (a)+1",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n mov ($1000)+1 : $20"
+  },
+  {
+   "name": "mov a:(zp),y",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n mov #1 : ($10),y"
+  },
+  {
+   "name": "mov (zp),y:(zp),y",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n mov ($10),y : ($12),y"
+  },
+  {
+   "name": "mov f(1)",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n.function f(a) { .return a }\n mov #f(1) : f(2),x"
+  },
+  {
+   "name": "mov m.x",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\nn: { v: .byte 0 }\n mov n.v:n.v+1"
+  },
+  {
+   "name": "if kommentar",
+   "source": "*=$1000\n.if (true) // c\n{ nop }\nelse // d\n{ rts }\n nop"
+  },
+  {
+   "name": "if in macro",
+   "source": "*=$1000\n.macro M(a) {\n .if (a==1) rts\n .if (a==2) { rts } else nop\n nop\n}\n M(1)"
+  },
+  {
+   "name": "for makro",
+   "source": "*=$1000\n.macro M(a) { nop }\n.for (var i=0;i<3;i++) M(i)"
+  },
+  {
+   "name": "for pseudo",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n.for (var i=0;i<3;i++) mov #i : $d020+i"
+  },
+  {
+   "name": "for for",
+   "source": "*=$1000\n.for (var i=0;i<3;i++) .for (var j=0;j<3;j++) .byte i,j"
+  },
+  {
+   "name": "for list",
+   "source": "*=$1000\n.var l=List()\n.for (var i=0;i<3;i++) .eval l.add(i)\n.for (var i=0;i<l.size();i++) { .byte l.get(i) }"
+  },
+  {
+   "name": "while eval",
+   "source": "*=$1000\n.var i=0\n.while (i<3) .eval i++\n nop"
+  },
+  {
+   "name": "branch über if",
+   "source": "*=$1000\nl: .if (true) { nop }\n bne l\n.if (true) { bne l }"
+  },
+  {
+   "name": "branch aus if raus",
+   "source": "*=$1000\n.if (true) { bne ende }\n nop\nende: rts"
+  },
+  {
+   "name": "abs knapp",
+   "source": "*=$1000\nl: nop\n.for (var i=0;i<41;i++) lda.abs $10\n bne l"
+  },
+  {
+   "name": "segment virtuell",
+   "source": "*=$1000\n.segmentdef A [start=$1000, max=$1fff]\n.segmentdef B [startAfter=\"A\", align=$100]\n.segment A \"x\"\nq: jmp q\n.segment B\n nop"
+  },
+  {
+   "name": "file voll",
+   "source": "*=$1000\n.file [name=\"q.prg\", segments=\"Default\", modify=\"BasicUpstart\", _start=$1000]"
+  },
+  {
+   "name": "disk",
+   "source": "*=$1000\n.disk [filename=\"q.d64\", name=\"N\", id=\"AB\"] {\n [name=\"A\", type=\"prg\", segments=\"Default\"],\n [name=\"B\", type=\"prg\", segments=\"Default\"]\n}"
+  },
+  {
+   "name": "pseudopc",
+   "source": "*=$1000\n.pseudopc $4000 { l: jmp l }\n jmp l"
+  },
+  {
+   "name": "assert 2",
+   "source": "*=$1000\n.function f(a) { .return a }\n.assert \"f\", f(1), 1\n.assert \"g\", { lda #1 }, { lda #1 }"
+  },
+  {
+   "name": "asserterror",
+   "source": "*=$1000\n.asserterror \"x\", 1/0 == \"a\""
+  },
+  {
+   "name": "error if",
+   "source": "*=$1000\n.errorif false, \"a\"+1"
+  },
+  {
+   "name": "lohifill",
+   "source": "*=$1000\nt: .lohifill 10, 40*i\n lda t.lo\n lda t.hi"
+  },
+  {
+   "name": "fillword",
+   "source": "*=$1000\n.fillword 5, i*256"
+  },
+  {
+   "name": "list literal",
+   "source": "*=$1000\n.var l=List().add([1+2],3)\n nop"
+  },
+  {
+   "name": "klammern",
+   "source": "*=$1000\n lda [$1000+1]\n jmp [$1000]\n lda ($10),y"
+  },
+  {
+   "name": "byte ternär",
+   "source": "*=$1000\n.const a=1\n.byte a==1?1:0, a!=1?1:0\n.text a==1?\"x\":\"y\""
+  },
+  {
+   "name": "enum @",
+   "source": "*=$1000\n.enum { A=1 }\n.namespace n { lda #A }"
+  },
+  {
+   "name": "neg klammer",
+   "source": "*=$1000\n lda #-[1+2]\n lda #<[*+5]"
+  },
+  {
+   "name": "reset label",
+   "source": "*=$1000\na:\n b:\n nop\n jmp a\n jmp b"
+  },
+  {
+   "name": "@ for",
+   "source": "*=$1000\n.for (var i=0;i<2;i++) { @x: nop }"
+  },
+  {
+   "name": "@ while",
+   "source": "*=$1000\n.var i=0\n.while (i++<1) { @x: nop }"
+  },
+  {
+   "name": "M(1) + blank arg",
+   "source": "*=$1000\n.macro M(a) { nop }\n M( 1 )"
+  },
+  {
+   "name": "f (1)",
+   "source": "*=$1000\n.function f(a) { .return a }\n lda #f (1)"
+  },
+  {
+   "name": "#if !A",
+   "source": "*=$1000\n#if A\nx: nop\n#endif\n#if !A\nx: rts\n#endif\n jmp x"
+  },
+  {
+   "name": "#if + außen",
+   "source": "*=$1000\n#if A\nx: nop\n#endif\nx: nop"
+  },
+  {
+   "name": "#if const",
+   "source": "*=$1000\n#if A\n.const c=1\n#elif B\n.const c=2\n#else\n.const c=3\n#endif\n lda #c"
+  },
+  {
+   "name": "#if macro",
+   "source": "*=$1000\n#if A\n.macro M() { nop }\n#else\n.macro M() { rts }\n#endif\n M()"
+  },
+  {
+   "name": "#if verschachtelt",
+   "source": "*=$1000\n#if A\n#if B\nx: nop\n#else\nx: nop\n#endif\n#else\nx: nop\n#endif"
+  },
+  {
+   "name": "#if weit",
+   "source": "*=$1000\nl: nop\n#if A\n.fill 100,0\n#else\n.fill 100,0\n#endif\n bne l"
+  },
+  {
+   "name": "#if rts",
+   "source": "*=$1000\n#if A\n rts\n#else\n nop\n#endif\n nop"
+  },
+  {
+   "name": "segment tot",
+   "source": "*=$1000\n.segmentdef A\n.segment Default\n rts\n.segment A\n nop"
+  },
+  {
+   "name": "escaped character",
+   "source": "*=$1000\n lda #'\\n'\n .byte '\\\\', 1"
+  }
+ ],
+ "rejected": [
+  {
+   "name": "unbekannt",
+   "source": "*=$1000\n foo",
+   "line": 2,
+   "message": "Unknown identifier 'foo'"
+  },
+  {
+   "name": "fn 2x",
+   "source": "*=$1000\n.function s(i) { .return i }\n.function s(i) { .return i }",
+   "line": 3,
+   "message": "symbol 's' already defined in this scope"
+  },
+  {
+   "name": "macro 2x andere Zahl",
+   "source": "*=$1000\n.macro s(i) { nop }\n.macro s(i,j) { nop }",
+   "line": 3,
+   "message": "symbol 's' already defined in this scope"
+  },
+  {
+   "name": "pseudo 2x",
+   "source": "*=$1000\n.pseudocommand s a { nop }\n.pseudocommand s a { nop }",
+   "line": 3,
+   "message": "symbol 's' already defined in this scope"
+  },
+  {
+   "name": "const + label",
+   "source": "*=$1000\n.const s=1\ns: nop",
+   "line": 3,
+   "message": "symbol 's' already defined in this scope"
+  },
+  {
+   "name": "pc foo",
+   "source": "*=$3c00 \"V\" foo\n nop",
+   "line": 1,
+   "message": "Unknown identifier 'foo'"
+  },
+  {
+   "name": "@label dup",
+   "source": "*=$1000\ng: nop\na: { @g: nop }",
+   "line": 3,
+   "message": "symbol 'g' already defined in this scope"
+  },
+  {
+   "name": "P0",
+   "source": "*=$1000\n.pseudocommand mov src:tar { lda src\n sta tar }\n.pseudocommand q a:b { .if (a.getType()!=AT_NONE) nop }\n.pseudocommand p0 { nop }\n P0",
+   "line": 6,
+   "message": "Unknown identifier 'P0'"
+  },
+  {
+   "name": "virtual gross",
+   "source": "*=$3c00 VIRTUAL\nx: .byte 0",
+   "line": 1,
+   "message": "Unknown identifier 'VIRTUAL'"
+  },
+  {
+   "name": "virtual neue zeile",
+   "source": "*=$3c00 \"V\"\n virtual\n",
+   "line": 2,
+   "message": "Unknown identifier 'virtual'"
+  },
+  {
+   "name": "label + var",
+   "source": "*=$1000\ns: nop\n.var s=1",
+   "line": 3,
+   "message": "symbol 's' already defined in this scope"
+  },
+  {
+   "name": "oct",
+   "source": "*=$1000\n lda #&17",
+   "line": 2,
+   "message": "Unexpected token '&' in expression"
+  },
+  {
+   "name": "if label danach",
+   "source": "*=$1000\n.if (true) l: nop\n bne l",
+   "line": 3,
+   "message": "Undefined symbol 'l'"
+  },
+  {
+   "name": "if block label danach",
+   "source": "*=$1000\n.if (true) { l: nop }\n bne l",
+   "line": 3,
+   "message": "Undefined symbol 'l'"
+  },
+  {
+   "name": "if label neue zeile",
+   "source": "*=$1000\n.if (true) l:\n nop\n bne l",
+   "line": 4,
+   "message": "Undefined symbol 'l'"
+  },
+  {
+   "name": "@doppelt",
+   "source": "*=$1000\n.label q=1\n.namespace n { .label @q=2 }",
+   "line": 3,
+   "message": "symbol 'q' already defined in this scope"
+  },
+  {
+   "name": "@ns",
+   "source": "*=$1000\n.namespace n { .namespace @m { q: nop } }\n jmp m.q",
+   "line": 2,
+   "message": "Expected namespace name after .namespace directive"
+  },
+  {
+   "name": "@ if else",
+   "source": "*=$1000\n.if (true) { @x: nop } else { @x: rts }\n jmp x",
+   "line": 2,
+   "message": "symbol 'x' already defined in this scope"
+  },
+  {
+   "name": "@ doppelt block",
+   "source": "*=$1000\n{ @x: nop }\n{ @x: nop }",
+   "line": 3,
+   "message": "symbol 'x' already defined in this scope"
+  },
+  {
+   "name": "M ( 1, 2 )",
+   "source": "*=$1000\n.macro M(a,b) { nop }\n M ( 1, 2 )",
+   "line": 3,
+   "message": "Expected 'X' or 'Y' after ',' in indirect addressing, got ','"
+  },
+  {
+   "name": "branch if weit",
+   "source": "*=$1000\nl: nop\n.if (true) { .fill 200,0 }\n bne l",
+   "line": 4,
+   "message": "Branch distance -203 out of range"
+  },
+  {
+   "name": "fill liste weit",
+   "source": "*=$1000\nl: nop\n.fill 80,[1,2]\n bne l",
+   "line": 4,
+   "message": "Branch distance -163 out of range"
+  },
+  {
+   "name": "for weit",
+   "source": "*=$1000\nl: nop\n.for (var i=0;i<200;i++) nop\n bne l",
+   "line": 4,
+   "message": "Branch distance -203 out of range"
+  },
+  {
+   "name": "abs weit",
+   "source": "*=$1000\nl: nop\n.for (var i=0;i<42;i++) lda.abs $10\n bne l",
+   "line": 4,
+   "message": "Branch distance -129 out of range"
+  },
+  {
+   "name": "@ if false + außen",
+   "source": "*=$1000\n.if (false) { @x: nop }\nx: nop",
+   "line": 3,
+   "message": "symbol 'x' already defined in this scope"
+  },
+  {
+   "name": "@ zwei if",
+   "source": "*=$1000\n.if (true) { @x: nop }\n.if (false) { @x: nop }",
+   "line": 3,
+   "message": "symbol 'x' already defined in this scope"
+  },
+  {
+   "name": "@ zwei makros",
+   "source": "*=$1000\n.macro M() { @x: nop }\n.macro N() { @x: nop }\n M()",
+   "line": 3,
+   "message": "symbol 'x' already defined in this scope"
+  },
+  {
+   "name": "@ makro + label",
+   "source": "*=$1000\n.macro M() { @x: nop }\nx: nop",
+   "line": 3,
+   "message": "symbol 'x' already defined in this scope"
+  },
+  {
+   "name": "@ var if else",
+   "source": "*=$1000\n.if (true) { .var @x=1 } else { .var @x=2 }\n lda #x",
+   "line": 2,
+   "message": "symbol 'x' already defined in this scope"
+  },
+  {
+   "name": "#if gleich",
+   "source": "*=$1000\n#define A\n#if A\nx: nop\nx: nop\n#endif",
+   "line": 5,
+   "message": "symbol 'x' already defined in this scope"
+  }
+ ]
+}

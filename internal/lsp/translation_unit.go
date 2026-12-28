@@ -47,6 +47,8 @@ func importStatements(statements []Statement) []*DirectiveStatement {
 	for _, stmt := range flattenBlocks(statements) {
 		if isImportStatement(stmt) {
 			imports = append(imports, stmt.(*DirectiveStatement))
+		} else if directive, ok := stmt.(*DirectiveStatement); ok && directive.Block != nil {
+			imports = append(imports, importStatements(directive.Block.Statements)...)
 		}
 	}
 	return imports
@@ -128,8 +130,12 @@ func (w *Workspace) AssembleUnit(root string) (*Program, []string, []Diagnostic)
 
 				switch {
 				case edge.target == "":
-					diagnostics = append(diagnostics, importDiagnostic(edge,
-						fmt.Sprintf("Imported file %q not found", edge.filename)))
+					diagnostic := importDiagnostic(edge, fmt.Sprintf("Imported file %q not found", edge.filename))
+					if lowerASCII(edge.token.Literal) == "#importif" {
+						// Only an error if the condition is true, which is not evaluated
+						diagnostic.Severity = SeverityWarning
+					}
+					diagnostics = append(diagnostics, diagnostic)
 
 				case onPath[edge.target]:
 					diagnostics = append(diagnostics, importDiagnostic(edge,

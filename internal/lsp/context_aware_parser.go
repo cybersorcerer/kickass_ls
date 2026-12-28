@@ -65,6 +65,7 @@ type ContextAwareParser struct {
 	uri          string // every diagnostic from one parse belongs to this file
 	currentToken *ContextToken
 	peekToken    *ContextToken
+	typeChecks   map[string]bool // names used with .getType() in a pseudocommand
 	diagnostics  []Diagnostic
 	processorCtx *ProcessorContext
 	debugMode    bool
@@ -104,6 +105,12 @@ func tokenFrom(ct *ContextToken) Token {
 func (p *ContextAwareParser) nextToken() {
 	p.currentToken = p.peekToken
 	p.peekToken = p.lexer.NextToken()
+
+	if p.currentToken != nil && p.typeChecks != nil {
+		if name, isCheck := strings.CutSuffix(p.currentToken.Literal, ".getType"); isCheck {
+			p.typeChecks[name] = true
+		}
+	}
 
 	if p.debugMode && p.currentToken != nil {
 		log.Debug("Parser: Token %s '%s' at Line %d, Col %d (State: %s)",
@@ -175,28 +182,29 @@ func (p *ContextAwareParser) parseStatement() Statement {
 	case TOKEN_LBRACE:
 		return p.parseBlockStatement()
 
-	case TOKEN_IDENTIFIER:
-		// Check if this is a macro/function call (followed by '(')
-		if p.peekToken != nil && p.peekToken.Type == TOKEN_LPAREN {
-			return p.parseMacroOrFunctionCallStatement()
-		}
-		// Check if this is a pseudocommand call (followed by expressions with ':')
-		// Pseudocommands have syntax like: mov #$05 : $80
-		if p.peekToken != nil && p.peekToken.Type != TOKEN_EOF && p.peekToken.Type != TOKEN_COMMENT {
-			// Check if there's content on the same line (could be pseudocommand arguments)
-			if p.peekToken.Line == p.currentToken.Line {
-				return p.parsePseudocommandCallStatement()
-			}
-		}
-		// Otherwise, it's an unknown/invalid identifier
-		p.addError(fmt.Sprintf("Unknown identifier '%s' - not a valid mnemonic, directive, label, or macro call",
-			p.currentToken.Literal), p.currentToken.Line, p.currentToken.Column)
-		if p.debugMode {
-			log.Debug("ContextAwareParser: Unknown identifier statement '%s' at Line %d",
-				p.currentToken.Literal, p.currentToken.Line)
+	case TOKEN_ELSE:
+		return p.parseElse()
+
+	case TOKEN_AT:
+		// "@name:" defines a label in the root scope
+		if p.peekToken.Type == TOKEN_LABEL {
+			p.nextToken()
+			stmt := p.parseLabelStatement()
+			stmt.Root = true
+			return stmt
 		}
 		return nil
 
+	case TOKEN_IDENTIFIER:
+		// A '(' right behind the name calls a macro. With a blank in between it
+		// belongs to the argument of a pseudocommand, as in "mov ($10),y : $20".
+		if p.peekToken.Type == TOKEN_LPAREN && p.peekToken.Line == p.currentToken.Line &&
+			p.peekToken.Column == p.currentToken.Column+len(p.currentToken.Literal) {
+			return p.parseMacroOrFunctionCallStatement()
+		}
+		// Everything else is the call of a pseudocommand, like "mov #$05 : $80".
+		// Whether it exists is only known once all symbols are collected.
+		return p.parsePseudocommandCallStatement()
 	default:
 		// Unknown statement
 		if p.debugMode {
@@ -260,50 +268,19 @@ func (p *ContextAwareParser) parseInstructionStatement() *InstructionStatement {
 	// Store mnemonic info in token literal (for now, until we have enhanced AST)
 	// The mnemonic is already in Token.Literal
 
+	// An extension like in "lda.abs $10" forces the addressing mode
+	if p.peekToken.Type == TOKEN_DOT && p.peekToken.Line == stmt.Token.Line {
+		p.nextToken()
+		p.nextToken()
+		stmt.Extension = strings.ToLower(p.currentToken.Literal)
+	}
+
 	// Check if there's an operand by peeking at next token
 	// Don't advance if next token is EOF or statement terminator
 	if p.peekToken.Type != TOKEN_EOF && !p.isNextTokenStatementTerminator() {
 		// Parse operand if present
 		p.nextToken()
-		operand := p.parseExpression(LOWEST)
-
-		// Check for indexed addressing (,X or ,Y)
-		if p.peekToken.Type == TOKEN_COMMA {
-			p.nextToken() // move to comma
-			p.nextToken() // move to potential X or Y
-
-			if p.currentToken.Type == TOKEN_IDENTIFIER {
-				indexReg := strings.ToUpper(p.currentToken.Literal)
-				if indexReg == "X" || indexReg == "Y" {
-					// Create InfixExpression for indexed addressing
-					stmt.Operand = &InfixExpression{
-						Token: Token{
-							Type:    TOKEN_COMMA,
-							Literal: ",",
-							Line:    p.currentToken.Line,
-							Column:  p.currentToken.Column,
-						},
-						Left:     operand,
-						Operator: ",",
-						Right: &Identifier{
-							Token: Token{
-								Type:    TOKEN_IDENTIFIER,
-								Literal: indexReg,
-								Line:    p.currentToken.Line,
-								Column:  p.currentToken.Column,
-							},
-							Value: indexReg,
-						},
-					}
-				} else {
-					stmt.Operand = operand
-				}
-			} else {
-				stmt.Operand = operand
-			}
-		} else {
-			stmt.Operand = operand
-		}
+		stmt.Operand = p.parseOperand()
 	}
 
 	// TODO: Validate addressing mode using metadata from ContextToken
@@ -314,6 +291,35 @@ func (p *ContextAwareParser) parseInstructionStatement() *InstructionStatement {
 	}
 
 	return stmt
+}
+
+// parseOperand parses the operand of an instruction or the argument of a
+// pseudocommand: an expression with an optional index register behind it.
+func (p *ContextAwareParser) parseOperand() Expression {
+	operand := p.parseExpression(LOWEST)
+	if p.peekToken.Type != TOKEN_COMMA {
+		return operand
+	}
+	p.nextToken() // move to comma
+	if p.peekToken.Type != TOKEN_IDENTIFIER {
+		return operand
+	}
+	indexReg := strings.ToUpper(p.peekToken.Literal)
+	if indexReg != "X" && indexReg != "Y" {
+		return operand
+	}
+	p.nextToken() // move to X or Y
+
+	register := tokenFrom(p.currentToken)
+	register.Literal = indexReg
+	comma := register
+	comma.Type, comma.Literal = TOKEN_COMMA, ","
+	return &InfixExpression{
+		Token:    comma,
+		Left:     operand,
+		Operator: ",",
+		Right:    &Identifier{Token: register, Value: indexReg},
+	}
 }
 
 // parseProgramCounterDirective parses *= and .pc = directives
@@ -356,6 +362,14 @@ func (p *ContextAwareParser) parseProgramCounterDirective() *DirectiveStatement 
 	// Parse address expression
 	if p.currentToken.Type != TOKEN_EOF && !p.isStatementTerminator() {
 		stmt.Value = p.parseExpression(LOWEST)
+
+		// The name of the memory block and "virtual" may follow
+		if p.peekToken.Type == TOKEN_STRING && p.peekToken.Line == p.currentToken.Line {
+			p.nextToken()
+		}
+		if p.peekToken.Literal == "virtual" && p.peekToken.Line == p.currentToken.Line {
+			p.nextToken()
+		}
 	}
 
 	if p.debugMode {
@@ -403,6 +417,8 @@ func (p *ContextAwareParser) parseDirectiveStatement() *DirectiveStatement {
 		return p.parseNamespaceDirective()
 	case ".enum":
 		return p.parseEnumDirective()
+	case ".struct":
+		return p.parseStructDirective()
 	}
 
 	// Special handling for data directives with comma-separated values
@@ -415,9 +431,11 @@ func (p *ContextAwareParser) parseDirectiveStatement() *DirectiveStatement {
 		return p.parseForDirective()
 	}
 
-	// Special handling for .if/.else
-	if directiveName == ".if" {
-		return p.parseConditionalDirective()
+	// Special handling for .if and .while
+	if p.processorCtx != nil {
+		if info := p.processorCtx.GetDirectiveInfo(directiveName); info != nil && info.ControlsStatement {
+			return p.parseConditionalDirective()
+		}
 	}
 
 	// Special handling for named directives (.const, .var, .label)
@@ -459,7 +477,42 @@ func (p *ContextAwareParser) parseDirectiveStatement() *DirectiveStatement {
 	// Parse directive value/expression
 	p.nextToken()
 	if p.currentToken.Type != TOKEN_EOF && !p.isStatementTerminator() {
+		hasParameters := p.currentToken.Type == TOKEN_LBRACKET
 		stmt.Value = p.parseExpression(LOWEST)
+
+		// More values: .assert "x", a, b and .segment Code [start=$1000] "Name"
+		values := &ArrayExpression{Token: stmt.Token, Elements: []Expression{stmt.Value}}
+		for p.peekToken.Line == p.currentToken.Line {
+			if p.peekToken.Type == TOKEN_COMMA {
+				p.nextToken() // move to comma
+			} else if p.peekToken.Type != TOKEN_LBRACKET && p.peekToken.Type != TOKEN_STRING {
+				break
+			}
+			p.nextToken()
+			if p.currentToken.Type == TOKEN_LBRACE {
+				p.parseBlockStatement() // code to compare: .assert "x", { nop }, { nop }
+				continue
+			}
+			values.Elements = append(values.Elements, p.parseExpression(LOWEST))
+		}
+		if len(values.Elements) > 1 {
+			stmt.Value = values
+		}
+
+		// A list of parameters in front of a block of such lists: .disk [...] { [...], [...] }
+		if hasParameters && p.peekToken.Type == TOKEN_LBRACE {
+			p.nextToken()
+			for p.peekToken.Type == TOKEN_LBRACKET || p.peekToken.Type == TOKEN_COMMA ||
+				p.peekToken.Type == TOKEN_COMMENT || p.peekToken.Type == TOKEN_COMMENT_BLOCK {
+				p.nextToken()
+				if p.currentToken.Type == TOKEN_LBRACKET {
+					p.parseBracketExpression()
+				}
+			}
+			if p.peekToken.Type == TOKEN_RBRACE {
+				p.nextToken()
+			}
+		}
 	}
 
 	if p.debugMode {
@@ -541,6 +594,7 @@ func (p *ContextAwareParser) parseNamedDirective() *DirectiveStatement {
 
 	// Next token should be the identifier name (e.g., magic_number, counter)
 	p.nextToken()
+	stmt.Root = p.acceptRootMarker()
 
 	if p.currentToken.Type == TOKEN_IDENTIFIER {
 		// Set the name to the identifier, not the directive
@@ -618,11 +672,7 @@ func (p *ContextAwareParser) parseForDirective() *DirectiveStatement {
 		// Now currentToken should be the closing )
 	}
 
-	// Parse block { }
-	if p.peekToken.Type == TOKEN_LBRACE {
-		p.nextToken() // move to {
-		stmt.Block = p.parseBlockStatement()
-	}
+	stmt.Block = p.parseControlledStatement()
 
 	if p.debugMode {
 		log.Debug("ContextAwareParser: Parsed .for directive at Line %d", stmt.Token.Line)
@@ -631,19 +681,12 @@ func (p *ContextAwareParser) parseForDirective() *DirectiveStatement {
 	return stmt
 }
 
-// parseConditionalDirective parses .if/.else directive
+// parseConditionalDirective parses .if and .while
 func (p *ContextAwareParser) parseConditionalDirective() *DirectiveStatement {
+	token := tokenFrom(p.currentToken)
 	stmt := &DirectiveStatement{
-		Token: tokenFrom(p.currentToken),
-		Name: &Identifier{
-			Token: Token{
-				Type:    TOKEN_DIRECTIVE_KICK_FLOW,
-				Literal: ".if",
-				Line:    p.currentToken.Line,
-				Column:  p.currentToken.Column,
-			},
-			Value: ".if",
-		},
+		Token: token,
+		Name:  &Identifier{Token: token, Value: strings.ToLower(token.Literal)},
 	}
 
 	// Parse condition
@@ -652,19 +695,56 @@ func (p *ContextAwareParser) parseConditionalDirective() *DirectiveStatement {
 		stmt.Value = p.parseExpression(LOWEST)
 	}
 
-	// Parse then block
-	if p.peekToken.Type == TOKEN_LBRACE {
-		p.nextToken()
-		stmt.Block = p.parseBlockStatement()
-	}
-
-	// TODO: Parse else block if present
+	stmt.Block = p.parseControlledStatement()
 
 	if p.debugMode {
-		log.Debug("ContextAwareParser: Parsed .if directive at Line %d", stmt.Token.Line)
+		log.Debug("ContextAwareParser: Parsed %s directive at Line %d", stmt.Name.Value, stmt.Token.Line)
 	}
 
 	return stmt
+}
+
+// parseElse parses the else branch behind an .if. It is a statement of its own.
+func (p *ContextAwareParser) parseElse() *DirectiveStatement {
+	token := tokenFrom(p.currentToken)
+	return &DirectiveStatement{
+		Token: token,
+		Name:  &Identifier{Token: token, Value: token.Literal},
+		Block: p.parseControlledStatement(),
+	}
+}
+
+// parseControlledStatement parses what follows the header of .if, .for and
+// .while or an else: a block or a single statement. Both have a scope of their
+// own, so the single statement is returned as a block as well.
+func (p *ContextAwareParser) parseControlledStatement() *BlockStatement {
+	for p.peekToken.Type == TOKEN_COMMENT || p.peekToken.Type == TOKEN_COMMENT_BLOCK {
+		p.nextToken()
+	}
+	if p.peekToken.Type == TOKEN_EOF || p.peekToken.Type == TOKEN_RBRACE {
+		return nil
+	}
+	p.nextToken()
+	if p.currentToken.Type == TOKEN_LBRACE {
+		return p.parseBlockStatement()
+	}
+
+	block := &BlockStatement{Token: tokenFrom(p.currentToken)}
+	for {
+		stmt := p.parseStatement()
+		if stmt != nil {
+			block.Statements = append(block.Statements, stmt)
+		}
+		// Labels belong to the statement behind them
+		if _, isLabel := stmt.(*LabelStatement); !isLabel || p.peekToken.Line != p.currentToken.Line ||
+			p.peekToken.Type == TOKEN_RBRACE || p.peekToken.Type == TOKEN_EOF {
+			break
+		}
+		p.nextToken()
+	}
+	block.EndToken = tokenFrom(p.currentToken)
+	block.EndToken.Column += len(p.currentToken.Literal)
+	return block
 }
 
 // parseBlockStatement parses a block { ... }
@@ -833,6 +913,7 @@ func isDirectiveTokenType(t TokenType) bool {
 func (p *ContextAwareParser) isStatementTerminator() bool {
 	return p.currentToken.Type == TOKEN_EOF ||
 		p.currentToken.Type == TOKEN_RBRACE ||
+		p.currentToken.Type == TOKEN_ELSE ||
 		p.currentToken.Type == TOKEN_LABEL ||
 		p.currentToken.Type == TOKEN_MULTILABEL ||
 		p.currentToken.Type == TOKEN_MNEMONIC_STD ||
@@ -850,6 +931,7 @@ func (p *ContextAwareParser) isNextTokenStatementTerminator() bool {
 		p.peekToken.Type == TOKEN_MNEMONIC_ILL ||
 		p.peekToken.Type == TOKEN_LBRACE ||
 		p.peekToken.Type == TOKEN_RBRACE ||
+		p.peekToken.Type == TOKEN_ELSE ||
 		isDirectiveTokenType(p.peekToken.Type)
 }
 
@@ -921,7 +1003,7 @@ func (p *ContextAwareParser) parseExpression(precedence int) Expression {
 		leftExp = p.parseIdentifier()
 	case TOKEN_MULTILABEL_FWD, TOKEN_MULTILABEL_BACK:
 		leftExp = p.parseMultiLabelReference()
-	case TOKEN_NUMBER_DEC, TOKEN_NUMBER_HEX, TOKEN_NUMBER_BIN, TOKEN_NUMBER_OCT:
+	case TOKEN_NUMBER_DEC, TOKEN_NUMBER_HEX, TOKEN_NUMBER_BIN:
 		leftExp = p.parseIntegerLiteral()
 	case TOKEN_STRING:
 		leftExp = p.parseStringLiteral()
@@ -1047,9 +1129,6 @@ func (p *ContextAwareParser) parseIntegerLiteral() Expression {
 	case TOKEN_NUMBER_BIN:
 		literal = strings.TrimPrefix(literal, "%")
 		val, err = parseInt(literal, 2)
-	case TOKEN_NUMBER_OCT:
-		literal = strings.TrimPrefix(literal, "&")
-		val, err = parseInt(literal, 8)
 	}
 
 	if err != nil {
@@ -1101,11 +1180,26 @@ func (p *ContextAwareParser) parsePrefixExpression() Expression {
 }
 
 // parseBracketExpression parses [expr], the hard parentheses of Kick Assembler.
-// They only group; the result is the inner expression itself.
+// Around a single expression they only group; the result is the inner expression
+// itself. "[1, 2]" is a list and "[start=$1000]" the parameters of a directive.
 func (p *ContextAwareParser) parseBracketExpression() Expression {
+	list := &ArrayExpression{Token: tokenFrom(p.currentToken)}
+	if p.peekToken.Type == TOKEN_RBRACKET {
+		p.nextToken()
+		return list
+	}
 	p.nextToken() // skip [
 
 	exp := p.parseExpression(LOWEST)
+	if p.peekToken.Type == TOKEN_COMMA {
+		list.Elements = append(list.Elements, exp)
+		for p.peekToken.Type == TOKEN_COMMA {
+			p.nextToken() // move to comma
+			p.nextToken() // move past it
+			list.Elements = append(list.Elements, p.parseExpression(LOWEST))
+		}
+		exp = list
+	}
 
 	if p.peekToken == nil || p.peekToken.Type != TOKEN_RBRACKET {
 		p.addError("Expected ']' after expression", p.currentToken.Line, p.currentToken.Column)
@@ -1259,6 +1353,7 @@ func (p *ContextAwareParser) isPostfixOperator(first Token) bool {
 // parseCallExpression parses function calls
 func (p *ContextAwareParser) parseCallExpression(function Expression) Expression {
 	exp := &CallExpression{
+		Kind:     Function,
 		Token:    tokenFrom(p.currentToken),
 		Function: function,
 	}
@@ -1281,6 +1376,7 @@ func (p *ContextAwareParser) parseBuiltinFunction() Expression {
 	p.nextToken() // move to LPAREN
 
 	callExp := &CallExpression{
+		Kind:     Function,
 		Token:    funcToken,
 		Function: &Identifier{Token: funcToken, Value: funcToken.Literal},
 	}
@@ -1619,6 +1715,7 @@ func (p *ContextAwareParser) parseFunctionDirective() *DirectiveStatement {
 
 	// Move to next token (should be function name)
 	p.nextToken()
+	stmt.Root = p.acceptRootMarker()
 
 	// Expect identifier (function name)
 	if p.currentToken.Type == TOKEN_IDENTIFIER {
@@ -1665,6 +1762,7 @@ func (p *ContextAwareParser) parseMacroDirective() *DirectiveStatement {
 
 	// Move to next token (should be macro name)
 	p.nextToken()
+	stmt.Root = p.acceptRootMarker()
 
 	// Expect identifier (macro name)
 	if p.currentToken.Type == TOKEN_IDENTIFIER {
@@ -1712,6 +1810,7 @@ func (p *ContextAwareParser) parsePseudocommandDirective() *DirectiveStatement {
 
 	// Move to next token (should be pseudocommand name)
 	p.nextToken()
+	stmt.Root = p.acceptRootMarker()
 
 	// Expect identifier (pseudocommand name)
 	if p.currentToken.Type == TOKEN_IDENTIFIER {
@@ -1733,7 +1832,10 @@ func (p *ContextAwareParser) parsePseudocommandDirective() *DirectiveStatement {
 
 	// Parse block if present: { ... }
 	if p.currentToken.Type == TOKEN_LBRACE {
+		p.typeChecks = map[string]bool{}
 		stmt.Block = p.parseBlockStatement()
+		// A body that asks for the type of a parameter copes with a missing one
+		stmt.Optional = p.typeChecks
 	} else {
 		p.addError(fmt.Sprintf("Expected '{' after %s directive", directiveName), p.currentToken.Line, p.currentToken.Column)
 	}
@@ -1812,6 +1914,39 @@ func (p *ContextAwareParser) parseEnumDirective() *DirectiveStatement {
 	}
 
 	return stmt
+}
+
+// parseStructDirective handles .struct name { member, member }
+// The members are only names inside a value, so no symbols come from them.
+func (p *ContextAwareParser) parseStructDirective() *DirectiveStatement {
+	token := tokenFrom(p.currentToken)
+	stmt := &DirectiveStatement{
+		Token: token,
+		Name:  &Identifier{Token: token, Value: strings.ToLower(token.Literal)},
+	}
+
+	p.nextToken()
+	if p.currentToken.Type != TOKEN_IDENTIFIER {
+		p.addError("Expected struct name after .struct directive", p.currentToken.Line, p.currentToken.Column)
+		return stmt
+	}
+	p.nextToken()
+	if p.currentToken.Type != TOKEN_LBRACE {
+		p.addError("Expected '{' after .struct directive", p.currentToken.Line, p.currentToken.Column)
+		return stmt
+	}
+	p.parseEnumBlock()
+
+	return stmt
+}
+
+// acceptRootMarker skips the '@' that puts a definition in the root scope.
+func (p *ContextAwareParser) acceptRootMarker() bool {
+	if p.currentToken.Type != TOKEN_AT {
+		return false
+	}
+	p.nextToken()
+	return true
 }
 
 // parseParameterList parses (param1, param2, ...)
@@ -1919,6 +2054,7 @@ func (p *ContextAwareParser) parseMacroOrFunctionCallStatement() Statement {
 
 	// Parse as CallExpression
 	callExpr := &CallExpression{
+		Kind:     Macro,
 		Token:    nameToken,
 		Function: functionIdent,
 	}
@@ -1951,35 +2087,37 @@ func (p *ContextAwareParser) parsePseudocommandCallStatement() Statement {
 		Value: p.currentToken.Literal,
 	}
 
-	// Move to first argument
-	p.nextToken()
-
-	// Parse colon-separated arguments
+	// Parse colon-separated arguments. Each of them may be empty: "mov : $80"
 	arguments := []Expression{}
-
-	// Parse first argument
-	if p.currentToken.Type != TOKEN_EOF && p.currentToken.Type != TOKEN_COMMENT {
-		arg := p.parseExpression(LOWEST)
-		if arg != nil {
-			arguments = append(arguments, arg)
-		}
+	colonFollows := func() bool {
+		return p.peekToken.Type == TOKEN_COLON && p.peekToken.Line == nameToken.Line
 	}
-
-	// Parse remaining arguments separated by ':'
-	for p.peekToken != nil && p.peekToken.Type == TOKEN_COLON {
-		p.nextToken() // Move to COLON
-		p.nextToken() // Move to next argument
-
-		if p.currentToken.Type != TOKEN_EOF && p.currentToken.Type != TOKEN_COMMENT {
-			arg := p.parseExpression(LOWEST)
-			if arg != nil {
-				arguments = append(arguments, arg)
-			}
+	argumentFollows := func() bool {
+		switch p.peekToken.Type {
+		case TOKEN_COLON, TOKEN_RBRACE, TOKEN_COMMENT, TOKEN_COMMENT_BLOCK, TOKEN_ELSE, TOKEN_EOF:
+			return false
+		}
+		return p.peekToken.Line == nameToken.Line
+	}
+	for argumentFollows() || colonFollows() {
+		var argument Expression
+		if argumentFollows() {
+			p.nextToken()
+			argument = p.parseOperand()
+		}
+		arguments = append(arguments, argument)
+		if !colonFollows() {
+			break
+		}
+		p.nextToken() // move to ':'
+		if !argumentFollows() && !colonFollows() {
+			arguments = append(arguments, nil)
 		}
 	}
 
 	// Create CallExpression for pseudocommand
 	callExpr := &CallExpression{
+		Kind:      PseudoCommand,
 		Token:     nameToken,
 		Function:  pseudocmdIdent,
 		Arguments: arguments,
@@ -2014,6 +2152,9 @@ func parseFloat(s string) (float64, error) {
 // scopeBuilder holds the state for the scope construction phase
 type scopeBuilder struct {
 	diagnostics []Diagnostic
+	root        *Scope
+	branch      string // the branches of #if around the current statement
+	ifCount     int
 }
 
 // blockEndLine returns the zero based line the block closes on, or a line far
@@ -2066,6 +2207,31 @@ func (sb *scopeBuilder) buildBlockScope(block *BlockStatement, previous Statemen
 	}
 }
 
+// definitionScope returns the scope a name is defined in: the current one, or
+// the root for a name marked with '@'.
+func (sb *scopeBuilder) definitionScope(current *Scope, root bool) *Scope {
+	if root {
+		return sb.root
+	}
+	return current
+}
+
+// enterBranch keeps track of the branch of #if the next statements belong to.
+func (sb *scopeBuilder) enterBranch(directive string) {
+	outer := sb.branch[:strings.LastIndex(sb.branch, "/")+1]
+	switch directive {
+	case "#if":
+		sb.ifCount++
+		sb.branch += fmt.Sprintf("/%d", sb.ifCount)
+	case "#elif", "#else":
+		if outer != "" {
+			sb.branch += "+"
+		}
+	case "#endif":
+		sb.branch = strings.TrimSuffix(outer, "/")
+	}
+}
+
 // buildScopeFromAST walks the AST and builds the Scope/Symbol tree.
 func buildScopeFromAST(program *Program, uri string) (*Scope, []Diagnostic) {
 	rootScope := NewRootScope(uri)
@@ -2074,7 +2240,7 @@ func buildScopeFromAST(program *Program, uri string) (*Scope, []Diagnostic) {
 		return rootScope, []Diagnostic{}
 	}
 
-	builder := &scopeBuilder{}
+	builder := &scopeBuilder{root: rootScope}
 	builder.buildScope(program.Statements, rootScope)
 	return rootScope, builder.diagnostics
 }
@@ -2127,8 +2293,9 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 					Line:      stmt.Token.Line - 1,
 					Character: stmt.Token.Column - 1,
 				},
-				URI:   stmt.Token.File,
-				Scope: currentScope,
+				URI:    stmt.Token.File,
+				Scope:  sb.definitionScope(currentScope, stmt.Root),
+				Branch: sb.branch,
 			}
 
 			// For multi-labels, we allow duplicates by using unique names
@@ -2137,7 +2304,7 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 				uniqueName := fmt.Sprintf("%s#%d", symbol.Name, stmt.Token.Line)
 				symbol.Name = uniqueName
 				currentScope.Symbols[uniqueName] = symbol
-			} else if err := currentScope.AddSymbol(symbol); err != nil {
+			} else if err := symbol.Scope.AddSymbol(symbol); err != nil {
 				diagnostic := Diagnostic{
 					Severity: SeverityError,
 					Range:    Range{Start: symbol.Position, End: Position{Line: symbol.Position.Line, Character: symbol.Position.Character + len(symbol.Name)}},
@@ -2155,6 +2322,7 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 			}
 
 			directiveName := strings.ToLower(stmt.Token.Literal)
+			sb.enterBranch(directiveName)
 
 			// .enum doesn't have a Name, but needs to process its block for constants
 			if stmt.Name == nil {
@@ -2230,13 +2398,15 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 						Line:      stmt.Name.Token.Line - 1,
 						Character: stmt.Name.Token.Column - 1,
 					},
-					URI:   stmt.Name.Token.File,
-					Scope: currentScope,
+					URI:      stmt.Name.Token.File,
+					Scope:    sb.definitionScope(currentScope, stmt.Root),
+					Optional: stmt.Optional,
+					Branch:   sb.branch,
 				}
 				// A namespace may be declared more than once; the later
 				// declaration continues the existing namespace (manual 9.3),
 				// so a repeated name is not an error there.
-				if err := currentScope.AddSymbol(symbol); err != nil && kind != Namespace {
+				if err := symbol.Scope.AddSymbol(symbol); err != nil && kind != Namespace {
 					diagnostic := Diagnostic{
 						Severity: SeverityError,
 						Range:    Range{Start: symbol.Position, End: Position{Line: symbol.Position.Line, Character: symbol.Position.Character + len(symbol.Name)}},
@@ -2282,6 +2452,7 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 					} else if nsScope.Uri == documentOf(stmt.Token, currentScope) && endLine > nsScope.Range.End.Line {
 						nsScope.Range.End = Position{Line: endLine, Character: endChar}
 					}
+					stmt.Block.Scope = nsScope
 					sb.buildScope(stmt.Block.Statements, nsScope)
 				} else if directiveName == ".function" || directiveName == ".macro" || directiveName == ".pseudocommand" {
 					// The body gets its own scope holding the parameters, so a
@@ -2289,6 +2460,7 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 					log.Debug("buildScope: Processing block for directive '%s'", stmt.Token.Literal)
 					bodyScope := &Scope{
 						Name:     stmt.Name.Value,
+						IsBody:   true,
 						Parent:   currentScope,
 						Children: make([]*Scope, 0),
 						Symbols:  make(map[string]*Symbol),
@@ -2314,7 +2486,10 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 						}
 					}
 					currentScope.AddChildScope(bodyScope)
+					stmt.Block.Scope = bodyScope
 					sb.buildScope(stmt.Block.Statements, bodyScope)
+				} else {
+					sb.buildBlockScope(stmt.Block, nil, currentScope)
 				}
 			}
 
@@ -2332,8 +2507,9 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 								Line:      ident.Token.Line - 1,
 								Character: ident.Token.Column - 1,
 							},
-							URI:   ident.Token.File,
-							Scope: currentScope,
+							URI:    ident.Token.File,
+							Scope:  currentScope,
+							Branch: sb.branch,
 						}
 						if err := currentScope.AddSymbol(symbol); err != nil {
 							diagnostic := Diagnostic{

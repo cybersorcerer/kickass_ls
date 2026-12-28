@@ -1387,7 +1387,7 @@ func handleGotoDefinition(uri string, lineNum int, charNum int) interface{} {
 	// Regular label - use existing logic
 	word := getWordAtPosition(lineContent, charNum)
 	scopeAtCursor := symbolTree.scopeAt(uri, Position{Line: lineNum, Character: charNum})
-	if symbol, found := scopeAtCursor.FindSymbol(normalizeLabel(word)); found {
+	if symbol, found := scopeAtCursor.findUsed(lineContent, charNum, word); found {
 		return Location{
 			// The definition may well live in an imported file, so the symbol
 			// carries its own document. Falling back keeps older trees working.
@@ -2754,7 +2754,7 @@ func GenerateSignatureHelp(symbolTree *Scope, line string, char int) (string, bo
 	}
 
 	// Check user-defined functions/macros in symbol tree
-	if symbol, found := symbolTree.FindSymbol(normalizeLabel(funcName)); found {
+	if symbol, found := symbolTree.findUsed(line, openParen, funcName); found {
 		if symbol.Kind == Function || symbol.Kind == Macro {
 			signature := fmt.Sprintf("**%s** (%s)", symbol.Name, symbol.Kind.String())
 			if symbol.Signature != "" {
