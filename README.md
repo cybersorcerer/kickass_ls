@@ -99,10 +99,8 @@ iwr -useb https://raw.githubusercontent.com/cybersorcerer/kickass_ls/main/instal
 The installer will:
 - Download the latest release for your platform
 - Install the server binary to `~/.local/bin/` (Unix) or `%LOCALAPPDATA%\kickass_ls\bin\` (Windows)
-- Install configuration files to `~/.config/kickass_ls/` (Unix) or `%LOCALAPPDATA%\kickass_ls\config\` (Windows)
+- Install configuration files to `~/.config/kickass_ls/` (Unix) or `%USERPROFILE%\.config\kickass_ls\` (Windows)
 - Update your PATH if needed
-
-**Windows:** the server looks for the configuration files in `%USERPROFILE%\.config\kickass_ls` unless told otherwise. Start it with `--config-dir` and the directory the installer used, e.g. `--config-dir C:\Users\<name>\AppData\Local\kickass_ls\config`.
 
 ### Manual Installation
 
@@ -131,6 +129,8 @@ The installer will:
    # Windows (PowerShell)
    .\install.ps1
    ```
+
+   On Windows, the script inside the archives up to v1.2.2 puts the configuration files in `%LOCALAPPDATA%\kickass_ls\config`, where the server does not look for them. Use the quick install instead. If your editor starts the server with `--config-dir` and that directory, remove the option.
 
 ### Building from Source
 

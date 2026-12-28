@@ -7,7 +7,8 @@ $ErrorActionPreference = "Stop"
 $REPO = "cybersorcerer/kickass_ls"
 $BINARY_NAME = "kickass_ls.exe"
 $INSTALL_DIR = "$env:LOCALAPPDATA\kickass_ls\bin"
-$CONFIG_DIR = "$env:LOCALAPPDATA\kickass_ls\config"
+# The directory the server reads its data files from by default
+$CONFIG_DIR = "$env:USERPROFILE\.config\kickass_ls"
 
 # Colors for output
 function Write-ColorOutput($ForegroundColor) {
