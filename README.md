@@ -2,8 +2,6 @@
 
 A Language Server Protocol (LSP) implementation for Kick Assembler, providing modern IDE features for 6502/6510 assembly development on Commodore 64.
 
-Current version: v1.1.0
-
 While the server has been extensively tested on macOS, installation and functionality on Windows and Linux have not been thoroughly tested yet. Your feedback and bug reports are greatly appreciated!
 
 Made with love for the retro computing community.
