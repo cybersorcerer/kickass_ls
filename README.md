@@ -21,6 +21,10 @@ Made with love for the retro computing community.
 - The range check of `.byte` and `.word` covers every value: behind a label, in front of a block comment, after a `';'` and inside one line blocks. The warning points at the value, also on indented lines
 - An `else` behind a one line block, e.g. `.if (X) { nop } else { .byte 1 }`, is read as such and no longer as part of the instruction in front of it
 - Formatting keeps `.for (var i=0; i<5; i++)` and `/* a // b */ lda #1` together, leaves the lines inside a block comment as they are and indents the block behind `} else {`. A block comment at the end of a line is aligned like any other comment
+- A block in braces is a scope of its own, as in Kick Assembler: `a: { loop: ... }` and `b: { loop: ... }` no longer report "Symbol 'loop' already defined in this scope". This also covers unnamed blocks, `else` and `.while`, and `.var` and `.const` inside of them. The blocks of `.pseudopc`, `.zp`, `.define` and `.modify` share the surrounding scope ([#2](https://github.com/cybersorcerer/kickass_ls/issues/2))
+- Hover, go to definition, find references and highlighting follow these scopes. Qualified names such as `a.loop` work, also for namespaces, and so do names local to a macro, function or namespace
+- A forward branch to a label inside a `.namespace` is no longer reported as an undefined symbol
+- `i++` and `i--` at the end of a line, e.g. `.eval i++`, no longer report "Unexpected token" for whatever follows
 - `--warn-unused-labels=false` switches the warnings about unused symbols off. The flag had no effect before
 
 ### v1.2.1
