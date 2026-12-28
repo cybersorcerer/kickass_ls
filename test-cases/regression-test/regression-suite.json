@@ -748,6 +748,38 @@
           }
         ]
       }
+    },
+    {
+      "name": "v1.2.2 - Kick Assembler Syntax",
+      "description": "Valid syntax is not reported, an unknown pseudocommand and a function defined twice still are",
+      "type": "diagnostics",
+      "input": {
+        "file": "16-kick-assembler-syntax.asm"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "line": 23,
+            "column": 8,
+            "severity": 1,
+            "message": "Unknown identifier 'unknown'"
+          },
+          {
+            "line": 24,
+            "column": 10,
+            "severity": 1,
+            "message": "symbol 'sinus' already defined"
+          }
+        ],
+        "forbiddenDiagnostics": [
+          { "message": "Unexpected token" },
+          { "message": "Expected" },
+          { "message": "'irqStart'" },
+          { "message": "'virtual'" },
+          { "message": "Unreachable" },
+          { "message": "Incorrect number" }
+        ]
+      }
     }
   ]
 }
