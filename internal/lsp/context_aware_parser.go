@@ -2412,6 +2412,7 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 						Range:    Range{Start: symbol.Position, End: Position{Line: symbol.Position.Line, Character: symbol.Position.Character + len(symbol.Name)}},
 						Message:  err.Error(),
 						Source:   "parser",
+						URI:      symbol.URI,
 					}
 					sb.diagnostics = append(sb.diagnostics, diagnostic)
 				}
@@ -2517,6 +2518,7 @@ func (sb *scopeBuilder) buildScope(statements []Statement, currentScope *Scope) 
 								Range:    Range{Start: symbol.Position, End: Position{Line: symbol.Position.Line, Character: symbol.Position.Character + len(symbol.Name)}},
 								Message:  err.Error(),
 								Source:   "parser",
+								URI:      symbol.URI,
 							}
 							sb.diagnostics = append(sb.diagnostics, diagnostic)
 						}

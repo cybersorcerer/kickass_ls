@@ -753,6 +753,7 @@ func (a *SemanticAnalyzer) checkForUnusedSymbols(scope *Scope) []Diagnostic {
 		a.checkStyleViolations(symbol, Token{
 			Line:   symbol.Position.Line + 1,
 			Column: symbol.Position.Character + 1,
+			File:   symbol.URI,
 		})
 
 		// Only warn for certain kinds of symbols. Namespaces, for example, don't need to be explicitly used.
