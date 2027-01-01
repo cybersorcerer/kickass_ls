@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.3
+
+**Fixes**
+
+- Diagnostics of an imported file are no longer shown in the file that imports it: style hints, names defined twice, members of an `.enum` and unclosed `#if` blocks. Thanks to [@lassem](https://github.com/lassem) for finding this and fixing most of it
+- `#undef` of a symbol that is not defined is no longer reported, Kick Assembler accepts it
+
+**Tests**
+
+- `run-regression-tests.sh` runs all test suites
+
 ## v1.2.2
 
 **Fixes**
