@@ -843,6 +843,7 @@ func (p *ContextAwareParser) parseEnumBlock() *BlockStatement {
 						Literal: ".const",
 						Line:    memberToken.Line,
 						Column:  memberToken.Column,
+						File:    memberToken.File,
 					},
 					Name: &Identifier{
 						Token: Token{
@@ -850,6 +851,7 @@ func (p *ContextAwareParser) parseEnumBlock() *BlockStatement {
 							Literal: memberName,
 							Line:    memberToken.Line,
 							Column:  memberToken.Column,
+							File:    memberToken.File,
 						},
 						Value: memberName,
 					},
@@ -865,6 +867,7 @@ func (p *ContextAwareParser) parseEnumBlock() *BlockStatement {
 						Literal: ".const",
 						Line:    memberToken.Line,
 						Column:  memberToken.Column,
+						File:    memberToken.File,
 					},
 					Name: &Identifier{
 						Token: Token{
@@ -872,6 +875,7 @@ func (p *ContextAwareParser) parseEnumBlock() *BlockStatement {
 							Literal: memberName,
 							Line:    memberToken.Line,
 							Column:  memberToken.Column,
+							File:    memberToken.File,
 						},
 						Value: memberName,
 					},

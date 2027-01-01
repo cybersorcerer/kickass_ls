@@ -64,18 +64,18 @@ type CPUFlags struct {
 
 // AnalysisContext holds enhanced analysis state
 type AnalysisContext struct {
-	CurrentPC           int64                       // Track program counter
-	DefinedLabels       map[string]*Symbol          // Labels with addresses
-	DefinedMultiLabels  map[string][]*Symbol        // Multi labels: Name → [Instance1, Instance2, ...]
-	DefinedSymbols      map[string]bool             // Symbols defined via .define directive
-	ForwardRefs         []ForwardReference          // Unresolved references
-	MacroDefinitions    map[string]*MacroDefinition // Macro definitions
-	MemoryMap           *MemoryMap                  // C64/6502 memory layout
-	CPUFlags            *CPUFlags                   // Processor flags state
-	CurrentNamespace    string                      // Current namespace context for label resolution
-	NamespaceStack      []string                    // Stack for nested namespaces
-	PreprocessorIfDepth int                         // Nesting depth for #if/#endif matching
-	branchPCs           []branchPC                  // the open #if blocks
+	CurrentPC          int64                       // Track program counter
+	DefinedLabels      map[string]*Symbol          // Labels with addresses
+	DefinedMultiLabels map[string][]*Symbol        // Multi labels: Name → [Instance1, Instance2, ...]
+	DefinedSymbols     map[string]bool             // Symbols defined via .define directive
+	ForwardRefs        []ForwardReference          // Unresolved references
+	MacroDefinitions   map[string]*MacroDefinition // Macro definitions
+	MemoryMap          *MemoryMap                  // C64/6502 memory layout
+	CPUFlags           *CPUFlags                   // Processor flags state
+	CurrentNamespace   string                      // Current namespace context for label resolution
+	NamespaceStack     []string                    // Stack for nested namespaces
+	OpenIfs            []string                    // File of every open #if, innermost last
+	branchPCs          []branchPC                  // the open #if blocks
 }
 
 // branchPC holds the addresses of an #if block while its branches are measured.
@@ -125,6 +125,19 @@ func NewAnalysisContext() *AnalysisContext {
 		CurrentNamespace:   "",
 		NamespaceStack:     []string{},
 	}
+}
+
+// closeIf closes the innermost open #if of the given file, or the innermost one
+// of all if that file has none open.
+func (ctx *AnalysisContext) closeIf(file string) {
+	index := len(ctx.OpenIfs) - 1
+	for i := index; i >= 0; i-- {
+		if ctx.OpenIfs[i] == file {
+			index = i
+			break
+		}
+	}
+	ctx.OpenIfs = append(ctx.OpenIfs[:index], ctx.OpenIfs[index+1:]...)
 }
 
 // getQualifiedLabelName returns the fully qualified label name with namespace prefix
@@ -382,16 +395,23 @@ func (a *SemanticAnalyzer) Analyze(program *Program) []Diagnostic {
 	a.pass4DeadCodeDetection(program.Statements)
 
 	// Check for unclosed #if blocks
-	if a.context != nil && a.context.PreprocessorIfDepth > 0 {
-		a.diagnostics = append(a.diagnostics, Diagnostic{
-			Range: Range{
-				Start: Position{Line: 0, Character: 0},
-				End:   Position{Line: 0, Character: 0},
-			},
-			Severity: 1, // Error
-			Source:   "kickass-ls",
-			Message:  fmt.Sprintf("Unclosed #if block (%d unclosed)", a.context.PreprocessorIfDepth),
-		})
+	if a.context != nil {
+		unclosed := make(map[string]int)
+		for _, file := range a.context.OpenIfs {
+			unclosed[file]++
+		}
+		for file, count := range unclosed {
+			a.diagnostics = append(a.diagnostics, Diagnostic{
+				Range: Range{
+					Start: Position{Line: 0, Character: 0},
+					End:   Position{Line: 0, Character: 0},
+				},
+				Severity: 1, // Error
+				Source:   "kickass-ls",
+				Message:  fmt.Sprintf("Unclosed #if block (%d unclosed)", count),
+				URI:      file,
+			})
+		}
 	}
 
 	// After walking the whole tree, check for unused symbols.
@@ -1236,26 +1256,26 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 				// A condition that is not a plain symbol leaves Name nil, so
 				// the depth has to be tracked here as well.
 				if isPass1 {
-					a.context.PreprocessorIfDepth++
-					log.Debug("processDirective #if: depth now %d", a.context.PreprocessorIfDepth)
+					a.context.OpenIfs = append(a.context.OpenIfs, node.Token.File)
+					log.Debug("processDirective #if: depth now %d", len(a.context.OpenIfs))
 				}
 			case "#elif":
-				if isPass1 && a.context.PreprocessorIfDepth == 0 {
+				if isPass1 && len(a.context.OpenIfs) == 0 {
 					a.addError(node.Token, "#elif without matching #if")
 				}
 			case "#else":
 				if isPass1 {
-					if a.context.PreprocessorIfDepth == 0 {
+					if len(a.context.OpenIfs) == 0 {
 						a.addError(node.Token, "#else without matching #if")
 					}
 				}
 			case "#endif":
 				if isPass1 {
-					if a.context.PreprocessorIfDepth == 0 {
+					if len(a.context.OpenIfs) == 0 {
 						a.addError(node.Token, "#endif without matching #if")
 					} else {
-						a.context.PreprocessorIfDepth--
-						log.Debug("processDirective #endif: depth now %d", a.context.PreprocessorIfDepth)
+						a.context.closeIf(node.Token.File)
+						log.Debug("processDirective #endif: depth now %d", len(a.context.OpenIfs))
 					}
 				}
 			}
@@ -1279,31 +1299,31 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 	case "#if":
 		// Conditional compilation - track in Pass 1
 		if isPass1 {
-			a.context.PreprocessorIfDepth++
-			log.Debug("processDirective #if: depth now %d", a.context.PreprocessorIfDepth)
+			a.context.OpenIfs = append(a.context.OpenIfs, node.Token.File)
+			log.Debug("processDirective #if: depth now %d", len(a.context.OpenIfs))
 		}
 	case "#elif":
 		// Chained conditional - validate we're inside an #if block
 		if isPass1 {
-			if a.context.PreprocessorIfDepth == 0 {
+			if len(a.context.OpenIfs) == 0 {
 				a.addError(node.Token, "#elif without matching #if")
 			}
 		}
 	case "#else":
 		// Alternative block - validate we're inside an #if block
 		if isPass1 {
-			if a.context.PreprocessorIfDepth == 0 {
+			if len(a.context.OpenIfs) == 0 {
 				a.addError(node.Token, "#else without matching #if")
 			}
 		}
 	case "#endif":
 		// Close conditional block
 		if isPass1 {
-			if a.context.PreprocessorIfDepth == 0 {
+			if len(a.context.OpenIfs) == 0 {
 				a.addError(node.Token, "#endif without matching #if")
 			} else {
-				a.context.PreprocessorIfDepth--
-				log.Debug("processDirective #endif: depth now %d", a.context.PreprocessorIfDepth)
+				a.context.closeIf(node.Token.File)
+				log.Debug("processDirective #endif: depth now %d", len(a.context.OpenIfs))
 			}
 		}
 	case "#define":

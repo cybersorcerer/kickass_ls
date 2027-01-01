@@ -286,27 +286,45 @@ func TestStyleHintsCarryTheirOwnFile(t *testing.T) {
 	t.Fatal("no style hint produced for the short label; routing not exercised")
 }
 
-// TestParserDiagnosticsCarryTheirOwnFile covers duplicate definitions found
-// while building the scope of an imported file.
-func TestParserDiagnosticsCarryTheirOwnFile(t *testing.T) {
-	ws, uris := newTestWorkspace(t, map[string]string{
-		"main.asm": "*=$0801\n#import \"lib.asm\"\nstart:\n        rts\n",
-		"lib.asm":  "dup:\n        rts\ndup:\n        rts\n",
-	})
-
-	program, _, _ := ws.AssembleUnit(uris["main.asm"])
-	_, diags := buildScopeFromAST(program, uris["main.asm"])
-
-	for _, d := range diags {
-		if strings.Contains(d.Message, "already defined") {
-			if d.URI != uris["lib.asm"] {
-				t.Errorf("definition diagnostic from lib.asm carries URI %q, want %q",
-					d.URI, uris["lib.asm"])
-			}
-			return
-		}
+// TestUnitDiagnosticsCarryTheirOwnFile covers the diagnostics that are built
+// from a symbol or from the state at the end of the analysis, all of them
+// caused by the imported file.
+func TestUnitDiagnosticsCarryTheirOwnFile(t *testing.T) {
+	tests := map[string]struct{ lib, message string }{
+		"duplicate label":     {"dup:\n rts\ndup:\n rts\n", "already defined"},
+		"duplicate constant":  {".const DUP = 1\n.const DUP = 2\n", "already defined"},
+		"duplicate macro":     {".macro M() { nop }\n.macro M() { nop }\n", "already defined"},
+		"duplicate enum":      {".enum { AAA = 1, AAA = 2 }\n", "already defined"},
+		"unused enum":         {".enum { AAA = 1 }\n", "Unused constant 'AAA'"},
+		"unused enum, no '='": {".enum { AAA, BBB }\n", "Unused constant 'BBB'"},
+		"unclosed #if":        {"#if FOO\n nop\n", "Unclosed #if block (1 unclosed)"},
 	}
-	t.Fatal("no duplicate definition diagnostic; routing not exercised")
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			// The #if around the import is closed, so the open one is in lib.asm.
+			ws, uris := newTestWorkspace(t, map[string]string{
+				"main.asm": "*=$0801\n#if BAR\n#import \"lib.asm\"\n#endif\nstart:\n rts\n",
+				"lib.asm":  test.lib,
+			})
+			program, _, _ := ws.AssembleUnit(uris["main.asm"])
+			scope, diagnostics := buildScopeFromAST(program, uris["main.asm"])
+			analyzer := NewSemanticAnalyzerForUnit(scope, ws.UnitSources(uris["main.asm"]))
+			diagnostics = append(diagnostics, analyzer.Analyze(program)...)
+
+			found := false
+			for _, d := range diagnostics {
+				if strings.Contains(d.Message, test.message) {
+					found = true
+					if d.URI != uris["lib.asm"] {
+						t.Errorf("%q carries URI %q, want %q", d.Message, d.URI, uris["lib.asm"])
+					}
+				}
+			}
+			if !found {
+				t.Fatalf("no diagnostic containing %q", test.message)
+			}
+		})
+	}
 }
 
 // --- URI helpers ---------------------------------------------------------
