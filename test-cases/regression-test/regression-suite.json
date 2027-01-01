@@ -780,6 +780,30 @@
           { "message": "Incorrect number" }
         ]
       }
+    },
+    {
+      "name": "v1.2.4 - Segments",
+      "description": "Branches are measured with the addresses of the segments, only the one that is too far is reported",
+      "type": "diagnostics",
+      "input": {
+        "file": "17-segments.asm"
+      },
+      "expected": {
+        "diagnostics": [
+          {
+            "line": 29,
+            "column": 8,
+            "severity": 1,
+            "message": "Branch distance 150 out of range"
+          }
+        ],
+        "forbiddenDiagnostics": [
+          { "message": "Branch distance 180" },
+          { "message": "Branch distance 47" },
+          { "message": "Multi-label" },
+          { "message": "Undefined symbol" }
+        ]
+      }
     }
   ]
 }

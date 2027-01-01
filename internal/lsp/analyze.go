@@ -20,6 +20,7 @@ type ForwardReference struct {
 	IsMultiLabel bool   // True if this is a multi-label reference
 	Direction    rune   // '+' for forward, '-' for backward (only for multi-labels)
 	Skip         int    // How many labels to skip: 1 for "!loop+", 3 for "!+++"
+	Defined      int    // Multi labels defined in front of the reference (only for multi-labels)
 	URI          string // Document the reference occurs in
 	Namespace    string // Namespace or block the reference occurs in
 }
@@ -78,6 +79,7 @@ type AnalysisContext struct {
 	Segments           map[string]*Segment         // Segments declared by .segmentdef
 	DefinedLabels      map[string]*Symbol          // Labels with addresses
 	DefinedMultiLabels map[string][]*Symbol        // Multi labels: Name → [Instance1, Instance2, ...]
+	MultiLabelCount    int                         // Multi labels defined so far
 	DefinedSymbols     map[string]bool             // Symbols defined via .define directive
 	ForwardRefs        []ForwardReference          // Unresolved references
 	MacroDefinitions   map[string]*MacroDefinition // Macro definitions
@@ -230,17 +232,19 @@ func multiLabelSkipCount(literal string) int {
 }
 
 // lookupMultiLabel searches for a multi-label instance based on direction and position
-// direction: '+' for forward (next instance after fromPC), '-' for backward (previous instance before fromPC)
+// direction: '+' for forward (next instance), '-' for backward (previous instance)
+// defined: how many multi labels the source defines in front of the reference. Kick
+// Assembler goes by the order in the source, not by the address
 // skip: how many matching instances to step over, 1 being the nearest one
 // Returns the appropriate instance or nil if not found
-func (ctx *AnalysisContext) lookupMultiLabel(label string, direction rune, fromPC int64, skip int) (*Symbol, bool) {
+func (ctx *AnalysisContext) lookupMultiLabel(label string, direction rune, defined int, skip int) (*Symbol, bool) {
 	// All instances of the enclosing scopes are visible
 	var instances []*Symbol
 	for _, name := range ctx.visibleNames(label) {
 		instances = append(instances, ctx.DefinedMultiLabels[name]...)
 	}
 	sort.SliceStable(instances, func(i, j int) bool {
-		return instances[i].Address < instances[j].Address
+		return instances[i].Order < instances[j].Order
 	})
 
 	if len(instances) == 0 {
@@ -251,13 +255,12 @@ func (ctx *AnalysisContext) lookupMultiLabel(label string, direction rune, fromP
 		skip = 1
 	}
 
-	// Instances are sorted by Address (chronologically)
 	switch direction {
 	case '+':
-		// Forward: step over instances after fromPC
+		// Forward: step over instances behind the reference
 		remaining := skip
 		for _, inst := range instances {
-			if inst.Address > fromPC {
+			if inst.Order >= defined {
 				remaining--
 				if remaining == 0 {
 					return inst, true
@@ -265,10 +268,10 @@ func (ctx *AnalysisContext) lookupMultiLabel(label string, direction rune, fromP
 			}
 		}
 	case '-':
-		// Backward: step over instances before fromPC
+		// Backward: step over instances in front of the reference
 		remaining := skip
 		for i := len(instances) - 1; i >= 0; i-- {
-			if instances[i].Address <= fromPC { // the label may stand right in front
+			if instances[i].Order < defined {
 				remaining--
 				if remaining == 0 {
 					return instances[i], true
@@ -472,6 +475,8 @@ func (a *SemanticAnalyzer) pass1AddressCalculation(statements []Statement) {
 
 					if isMultiLabel {
 						symbol.Kind = MultiLabel
+						symbol.Order = a.context.MultiLabelCount
+						a.context.MultiLabelCount++
 						// Store in DefinedMultiLabels map (allows multiple instances)
 						a.context.DefinedMultiLabels[qualifiedName] = append(
 							a.context.DefinedMultiLabels[qualifiedName],
@@ -563,7 +568,7 @@ func (a *SemanticAnalyzer) pass2ForwardReferenceResolution() {
 
 		// Use appropriate lookup based on whether it's a multi-label or regular label
 		if ref.IsMultiLabel {
-			symbol, found = a.context.lookupMultiLabel(normalizeLabel(ref.SymbolName), ref.Direction, ref.PC, ref.Skip)
+			symbol, found = a.context.lookupMultiLabel(normalizeLabel(ref.SymbolName), ref.Direction, ref.Defined, ref.Skip)
 		} else {
 			symbol, found = a.context.lookupLabel(normalizeLabel(ref.SymbolName))
 		}
@@ -1107,7 +1112,7 @@ func (a *SemanticAnalyzer) validateBranchDistancePass1(operand Expression, token
 
 			// Try to find the multi-label instance
 			skip := multiLabelSkipCount(ident.Token.Literal)
-			if symbol, found := a.context.lookupMultiLabel(normalizeLabel(ident.Value), direction, a.context.CurrentPC, skip); found {
+			if symbol, found := a.context.lookupMultiLabel(normalizeLabel(ident.Value), direction, a.context.MultiLabelCount, skip); found {
 				// Calculate branch distance
 				distance := symbol.Address - (a.context.CurrentPC + 2)
 				if distance < -128 || distance > 127 {
@@ -1125,6 +1130,7 @@ func (a *SemanticAnalyzer) validateBranchDistancePass1(operand Expression, token
 						IsMultiLabel: true,
 						Direction:    direction,
 						Skip:         skip,
+						Defined:      a.context.MultiLabelCount,
 						Namespace:    a.context.CurrentNamespace,
 					})
 				} else {
@@ -1655,7 +1661,11 @@ func (a *SemanticAnalyzer) switchSegment(node *DirectiveStatement) {
 	if a.context == nil || node == nil || node.Value == nil {
 		return
 	}
-	name, ok := segmentNameValue(node.Value)
+	nameExpr := node.Value
+	if list, ok := nameExpr.(*ArrayExpression); ok && len(list.Elements) > 0 {
+		nameExpr = list.Elements[0] // followed by a description or options
+	}
+	name, ok := segmentNameValue(nameExpr)
 	if !ok || name == "" {
 		return
 	}
@@ -1665,8 +1675,8 @@ func (a *SemanticAnalyzer) switchSegment(node *DirectiveStatement) {
 	}
 	seg, ok := a.context.Segments[name]
 	if !ok {
-		seg = &Segment{Start: a.context.CurrentPC, PC: a.context.CurrentPC}
-		a.context.Segments[name] = seg
+		a.defineSegment(node)
+		seg = a.context.Segments[name]
 	}
 	a.context.CurrentSegment = name
 	a.context.CurrentPC = seg.PC

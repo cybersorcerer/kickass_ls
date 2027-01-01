@@ -71,6 +71,7 @@ type Symbol struct {
 	Branch     string          // the branches of #if around the definition
 	// Enhanced semantic analysis fields
 	Address   int64      // Memory address of symbol (for labels, constants)
+	Order     int        // Position among the multi labels of the source
 	Size      int64      // Size in bytes (for data symbols)
 	CrossRefs []Position // All usage positions for cross-references
 }

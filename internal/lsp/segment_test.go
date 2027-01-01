@@ -92,3 +92,45 @@ func TestSegmentPCsAreSeparate(t *testing.T) {
 		}
 	}
 }
+
+// TestSegmentWithDescriptionOrOptions: the name may be followed by a memory
+// block description or by the options that define the segment on the spot.
+func TestSegmentWithDescriptionOrOptions(t *testing.T) {
+	tests := map[string]string{
+		"description": ".segmentdef ZpVars [start=$02, virtual]\n" +
+			".segmentdef Code [start=$2000]\n" +
+			".segment ZpVars \"vars\"\n" +
+			"first:  .fill 2, 0\n" +
+			".segment Code \"Main\"\n",
+		"options": ".segment ZpVars [start=$02, virtual]\n" +
+			"first:  .fill 2, 0\n" +
+			".segment Code [start=$2000]\n",
+	}
+	for name, segments := range tests {
+		t.Run(name, func(t *testing.T) {
+			src := segments + "code:   lda first\nafter:  lda code\nend:    rts\n"
+			for label, addr := range map[string]int64{"first": 0x02, "code": 0x2000, "after": 0x2002, "end": 0x2005} {
+				if got := labelAddress(t, src, label); got != addr {
+					t.Errorf("%s = $%X, want $%X", label, got, addr)
+				}
+			}
+		})
+	}
+}
+
+// TestMultiLabelsFollowTheSource: "!+" and "!-" mean the next and the previous
+// label in the source, wherever the code is placed in memory.
+func TestMultiLabelsFollowTheSource(t *testing.T) {
+	block := "        ldx #8\n!:      dex\n        bne !-\n        beq !+\n        nop\n!:      rts\n"
+
+	assertNoErrors(t, "*=$c000\n"+block+"*=$0810\n"+block)
+	assertNoErrors(t, ".segmentdef Irq [start=$c000]\n.segmentdef Code [start=$0810]\n"+
+		".segment Irq\n"+block+".segment Code\n"+block+".segment Irq\n"+block)
+
+	// The previous label is the one in Irq, out of reach from Code.
+	_, diags := parseSource(t, ".segmentdef Irq [start=$c000]\n.segmentdef Code [start=$0810]\n"+
+		".segment Code\n!:      nop\n.segment Irq\n!:      nop\n.segment Code\n        bne !-\n")
+	if !strings.Contains(strings.Join(messages(diags), "\n"), "out of range") {
+		t.Errorf("branch to the label in the other segment was not reported: %v", messages(diags))
+	}
+}

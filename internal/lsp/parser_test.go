@@ -292,33 +292,33 @@ func TestMultiLabelSkipCount(t *testing.T) {
 // number of instances instead of always taking the nearest one.
 func TestLookupMultiLabelSkip(t *testing.T) {
 	ctx := NewAnalysisContext()
-	for _, addr := range []int64{0x1000, 0x1010, 0x1020, 0x1030} {
+	for order, addr := range []int64{0x1000, 0x1010, 0x1020, 0x1030} {
 		ctx.DefinedMultiLabels[""] = append(ctx.DefinedMultiLabels[""],
-			&Symbol{Kind: MultiLabel, Address: addr})
+			&Symbol{Kind: MultiLabel, Address: addr, Order: order})
 	}
 
 	tests := []struct {
 		name      string
-		from      int64
+		defined   int
 		direction rune
 		skip      int
 		want      int64
 		found     bool
 	}{
-		{"forward nearest", 0x1005, '+', 1, 0x1010, true},
-		{"forward second", 0x1005, '+', 2, 0x1020, true},
-		{"forward third", 0x1005, '+', 3, 0x1030, true},
-		{"forward past the end", 0x1005, '+', 4, 0, false},
-		{"backward nearest", 0x1025, '-', 1, 0x1020, true},
-		{"backward second", 0x1025, '-', 2, 0x1010, true},
-		{"backward third", 0x1025, '-', 3, 0x1000, true},
-		{"backward past the start", 0x1025, '-', 4, 0, false},
-		{"skip below one is treated as one", 0x1005, '+', 0, 0x1010, true},
+		{"forward nearest", 1, '+', 1, 0x1010, true},
+		{"forward second", 1, '+', 2, 0x1020, true},
+		{"forward third", 1, '+', 3, 0x1030, true},
+		{"forward past the end", 1, '+', 4, 0, false},
+		{"backward nearest", 3, '-', 1, 0x1020, true},
+		{"backward second", 3, '-', 2, 0x1010, true},
+		{"backward third", 3, '-', 3, 0x1000, true},
+		{"backward past the start", 3, '-', 4, 0, false},
+		{"skip below one is treated as one", 1, '+', 0, 0x1010, true},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			sym, found := ctx.lookupMultiLabel("", tc.direction, tc.from, tc.skip)
+			sym, found := ctx.lookupMultiLabel("", tc.direction, tc.defined, tc.skip)
 			if found != tc.found {
 				t.Fatalf("found = %v, want %v", found, tc.found)
 			}
