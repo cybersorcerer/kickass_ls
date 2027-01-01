@@ -62,9 +62,20 @@ type CPUFlags struct {
 	LastModified     Token // Where were they last set?
 }
 
+// Segment is a Kick Assembler memory segment. The program counter belongs to
+// the segment, not the document: switching back to a segment resumes where it
+// was left.
+type Segment struct {
+	Start   int64
+	PC      int64
+	Virtual bool
+}
+
 // AnalysisContext holds enhanced analysis state
 type AnalysisContext struct {
 	CurrentPC          int64                       // Track program counter
+	CurrentSegment     string                      // Segment CurrentPC belongs to
+	Segments           map[string]*Segment         // Segments declared by .segmentdef
 	DefinedLabels      map[string]*Symbol          // Labels with addresses
 	DefinedMultiLabels map[string][]*Symbol        // Multi labels: Name → [Instance1, Instance2, ...]
 	DefinedSymbols     map[string]bool             // Symbols defined via .define directive
@@ -113,8 +124,11 @@ func (ctx *AnalysisContext) measureBranches(directive string) {
 
 // NewAnalysisContext creates a new enhanced analysis context
 func NewAnalysisContext() *AnalysisContext {
+	defaultSegment := &Segment{Start: 0x1000, PC: 0x1000}
 	return &AnalysisContext{
 		CurrentPC:          0x1000, // Default start address
+		CurrentSegment:     "Default",
+		Segments:           map[string]*Segment{"Default": defaultSegment},
 		DefinedLabels:      make(map[string]*Symbol),
 		DefinedMultiLabels: make(map[string][]*Symbol),
 		DefinedSymbols:     make(map[string]bool),
@@ -1409,6 +1423,18 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 				a.context.CurrentPC = addr
 			}
 		}
+	case ".segmentdef":
+		// Declare a segment. Its start address matters for labels inside it:
+		// in particular a virtual zero page segment gives its labels $00xx
+		// addresses, which makes operands using them zero page sized.
+		if isPass1 {
+			a.defineSegment(node)
+		}
+	case ".segment":
+		// Switch the active segment, saving the PC of the one being left.
+		if isPass1 {
+			a.switchSegment(node)
+		}
 	case ".const", "const":
 		// Constant definition - add to symbol table
 		if node.Name != nil && node.Value != nil {
@@ -1561,6 +1587,89 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 		// Ifndef directive
 		log.Debug("processDirective: .ifndef not implemented yet")
 	}
+}
+
+// segmentNameValue reads the name of a segment from an Identifier or a string.
+func segmentNameValue(expr Expression) (string, bool) {
+	switch e := expr.(type) {
+	case *Identifier:
+		return e.Value, true
+	case *StringLiteral:
+		return e.Value, true
+	}
+	return "", false
+}
+
+// defineSegment handles .segmentdef Name [start=$..., virtual]. Options the
+// analyzer has no use for (align, max, startAfter, ...) are left alone.
+func (a *SemanticAnalyzer) defineSegment(node *DirectiveStatement) {
+	if a.context == nil || node == nil || node.Value == nil {
+		return
+	}
+
+	var nameExpr Expression = node.Value
+	var options []Expression
+	if list, ok := node.Value.(*ArrayExpression); ok && len(list.Elements) > 0 {
+		nameExpr = list.Elements[0]
+		if len(list.Elements) > 1 {
+			if opts, ok := list.Elements[1].(*ArrayExpression); ok {
+				options = opts.Elements
+			} else {
+				options = []Expression{list.Elements[1]}
+			}
+		}
+	}
+
+	name, ok := segmentNameValue(nameExpr)
+	if !ok || name == "" {
+		return
+	}
+
+	seg := &Segment{Start: a.context.CurrentPC, PC: a.context.CurrentPC}
+	for _, option := range options {
+		switch opt := option.(type) {
+		case *Identifier:
+			if strings.EqualFold(opt.Value, "virtual") {
+				seg.Virtual = true
+			}
+		case *InfixExpression:
+			if opt.Operator != "=" {
+				continue
+			}
+			key, ok := opt.Left.(*Identifier)
+			if !ok || !strings.EqualFold(key.Value, "start") {
+				continue
+			}
+			if start, ok := a.evaluateExpression(opt.Right); ok {
+				seg.Start = start
+				seg.PC = start
+			}
+		}
+	}
+	a.context.Segments[name] = seg
+}
+
+// switchSegment handles .segment Name. Each segment keeps its own PC, so
+// returning to Default or to an earlier segment resumes where it stopped.
+func (a *SemanticAnalyzer) switchSegment(node *DirectiveStatement) {
+	if a.context == nil || node == nil || node.Value == nil {
+		return
+	}
+	name, ok := segmentNameValue(node.Value)
+	if !ok || name == "" {
+		return
+	}
+
+	if current, ok := a.context.Segments[a.context.CurrentSegment]; ok {
+		current.PC = a.context.CurrentPC
+	}
+	seg, ok := a.context.Segments[name]
+	if !ok {
+		seg = &Segment{Start: a.context.CurrentPC, PC: a.context.CurrentPC}
+		a.context.Segments[name] = seg
+	}
+	a.context.CurrentSegment = name
+	a.context.CurrentPC = seg.PC
 }
 
 // dataValueCount returns how many values a data directive holds. Comma
@@ -1922,6 +2031,14 @@ func (a *SemanticAnalyzer) checkZeroPageOptimization(mnemonic string, operand Ex
 	// 2. operand is NOT immediate addressing (no # prefix in original token)
 	// 3. instruction supports zero page addressing
 
+	// Only a literal can be written in a longer form than needed. A symbol
+	// whose address is in the zero page already assembles as zero page; there
+	// is nothing to suggest.
+	intLit, ok := operand.(*IntegerLiteral)
+	if !ok {
+		return
+	}
+
 	// Check if operand is an absolute address that could be zero page
 	if addr, ok := a.evaluateExpression(operand); ok && addr >= 0x00 && addr <= 0xFF {
 		// This should only apply to direct memory access like "lda $0080"
@@ -1929,16 +2046,14 @@ func (a *SemanticAnalyzer) checkZeroPageOptimization(mnemonic string, operand Ex
 
 		// ADDITIONAL CHECK: Don't suggest zero-page if it's already zero-page addressing
 		// Check if the original token literal is already in zero-page format
-		if intLit, ok := operand.(*IntegerLiteral); ok {
-			tokenLiteral := strings.ToUpper(intLit.Token.Literal)
-			// If token is $XX (2 hex digits), it's already zero-page - don't suggest
-			// If token is $00XX or $XXXX (4+ hex digits), it could be optimized to zero-page
-			if strings.HasPrefix(tokenLiteral, "$") {
-				hexPart := strings.TrimPrefix(tokenLiteral, "$")
-				// If it's exactly 2 hex digits, it's already zero-page addressing
-				if len(hexPart) == 2 {
-					return // Already zero-page addressing - no optimization needed
-				}
+		tokenLiteral := strings.ToUpper(intLit.Token.Literal)
+		// If token is $XX (2 hex digits), it's already zero-page - don't suggest
+		// If token is $00XX or $XXXX (4+ hex digits), it could be optimized to zero-page
+		if strings.HasPrefix(tokenLiteral, "$") {
+			hexPart := strings.TrimPrefix(tokenLiteral, "$")
+			// If it's exactly 2 hex digits, it's already zero-page addressing
+			if len(hexPart) == 2 {
+				return // Already zero-page addressing - no optimization needed
 			}
 		}
 
