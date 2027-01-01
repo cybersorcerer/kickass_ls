@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.4
+
+**Fixes**
+
+- Labels in a segment get the address of the segment set by `.segmentdef` or `.segment`. Instructions that use a label in a virtual zero page segment count as two bytes, so branches across them are no longer reported as out of range. Thanks to [@lassem](https://github.com/lassem) for finding and fixing this
+- `!+` and `!-` mean the next and the previous label in the source, as in Kick Assembler, and no longer go by the address. Code placed below earlier code, with `*=` or in a segment, no longer reports a branch distance of several thousand bytes
+- The zero page hint is only shown for addresses written as a number, no longer for labels and constants
+
 ## v1.2.3
 
 **Fixes**
