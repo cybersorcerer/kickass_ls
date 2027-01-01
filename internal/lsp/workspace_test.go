@@ -262,6 +262,53 @@ func TestDiagnosticsCarryTheirOwnFile(t *testing.T) {
 	t.Skip("no diagnostic produced for the unused constant; routing not exercised")
 }
 
+// TestStyleHintsCarryTheirOwnFile guards the other half of the routing: hints
+// created from a synthetic token must still name the file the symbol came from.
+func TestStyleHintsCarryTheirOwnFile(t *testing.T) {
+	ws, uris := newTestWorkspace(t, map[string]string{
+		"main.asm": "*=$0801\n#import \"lib.asm\"\nstart:\n        rts\n",
+		"lib.asm":  "up:\n        jmp up\n",
+	})
+
+	program, _, _ := ws.AssembleUnit(uris["main.asm"])
+	scope, _ := buildScopeFromAST(program, uris["main.asm"])
+	analyzer := NewSemanticAnalyzerForUnit(scope, ws.UnitSources(uris["main.asm"]))
+
+	for _, d := range analyzer.Analyze(program) {
+		if strings.Contains(d.Message, "descriptive name for label 'up'") {
+			if d.URI != uris["lib.asm"] {
+				t.Errorf("style hint for a label from lib.asm carries URI %q, want %q",
+					d.URI, uris["lib.asm"])
+			}
+			return
+		}
+	}
+	t.Fatal("no style hint produced for the short label; routing not exercised")
+}
+
+// TestParserDiagnosticsCarryTheirOwnFile covers duplicate definitions found
+// while building the scope of an imported file.
+func TestParserDiagnosticsCarryTheirOwnFile(t *testing.T) {
+	ws, uris := newTestWorkspace(t, map[string]string{
+		"main.asm": "*=$0801\n#import \"lib.asm\"\nstart:\n        rts\n",
+		"lib.asm":  "dup:\n        rts\ndup:\n        rts\n",
+	})
+
+	program, _, _ := ws.AssembleUnit(uris["main.asm"])
+	_, diags := buildScopeFromAST(program, uris["main.asm"])
+
+	for _, d := range diags {
+		if strings.Contains(d.Message, "already defined") {
+			if d.URI != uris["lib.asm"] {
+				t.Errorf("definition diagnostic from lib.asm carries URI %q, want %q",
+					d.URI, uris["lib.asm"])
+			}
+			return
+		}
+	}
+	t.Fatal("no duplicate definition diagnostic; routing not exercised")
+}
+
 // --- URI helpers ---------------------------------------------------------
 
 func TestURIPathRoundTrip(t *testing.T) {
