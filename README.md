@@ -390,7 +390,7 @@ make test-race
 # Build and run a short integration test
 make test-integration
 
-# Run the regression and baseline suites
+# Run all test suites
 ./run-regression-tests.sh
 
 # Run specific test suite

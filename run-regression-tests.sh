@@ -32,12 +32,7 @@ if [ ! -f "build/kickass_cl" ]; then
 fi
 
 # Find all test suite JSON files
-TEST_SUITES=(
-    "test-cases/regression-test/regression-suite.json"
-    "test-cases/0.9.0-baseline/baseline-suite.json"
-    "test-cases/0.9.7-baseline/baseline-suite.json"
-    "test-cases/test-files/test-encoding-suite.json"
-)
+TEST_SUITES=(test-cases/*/*-suite.json)
 
 # Counters
 TOTAL_SUITES=0
