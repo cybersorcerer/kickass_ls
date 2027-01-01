@@ -117,6 +117,16 @@ func TestParserReportsUnclosedPreprocessorBlock(t *testing.T) {
 	}
 }
 
+// TestParserUndefOfUndefinedSymbol: Kick Assembler 5.25 accepts #undef for a
+// symbol that is not defined, without a warning.
+func TestParserUndefOfUndefinedSymbol(t *testing.T) {
+	for _, src := range []string{"#undef FOO\n", "#define FOO\n#undef FOO\n#undef FOO\n"} {
+		if _, diags := parseSource(t, src); len(diags) > 0 {
+			t.Errorf("%q: unexpected diagnostics: %v", src, messages(diags))
+		}
+	}
+}
+
 // --- enum blocks ---------------------------------------------------------
 
 // TestParserEnumBlocks covers .enum, which per the manual takes no name and

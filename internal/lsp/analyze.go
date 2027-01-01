@@ -1343,16 +1343,9 @@ func (a *SemanticAnalyzer) processDirectiveWithPass(node *DirectiveStatement, is
 	case "#undef":
 		// Undefine directive - ONLY process in Pass 1
 		if isPass1 && node.Name != nil {
-			symbolName := normalizeLabel(node.Name.Value)
-
-			// Check if symbol was defined
-			if _, exists := a.context.DefinedSymbols[symbolName]; !exists {
-				a.addWarning(node.Token, "Symbol '%s' is not defined (cannot undefine)", node.Name.Value)
-			} else {
-				// Remove from defined symbols table
-				delete(a.context.DefinedSymbols, symbolName)
-				log.Debug("processDirective #undef: undefined symbol '%s'", node.Name.Value)
-			}
+			// Kick Assembler accepts a symbol that is not defined
+			delete(a.context.DefinedSymbols, normalizeLabel(node.Name.Value))
+			log.Debug("processDirective #undef: undefined symbol '%s'", node.Name.Value)
 		}
 	case ".encoding":
 		// Encoding directive - validate encoding name (ONLY in Pass 1 to avoid duplicate warnings)
